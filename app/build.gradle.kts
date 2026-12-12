@@ -10,8 +10,9 @@ android {
 
     defaultConfig {
         applicationId = "com.lastro.app"
-        versionCode = 1
-        versionName = "1.0.0"
+        // O workflow de release passa estes valores a partir da tag (ex.: v1.2.0).
+        versionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        versionName = (findProperty("versionName") as String?) ?: "1.0.0"
     }
 
     buildTypes {
