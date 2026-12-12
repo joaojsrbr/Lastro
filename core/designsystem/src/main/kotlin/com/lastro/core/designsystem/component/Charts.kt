@@ -3,6 +3,13 @@ package com.lastro.core.designsystem.component
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +57,7 @@ fun DonutChart(
     val progress = remember { Animatable(0f) }
     LaunchedEffect(slices) {
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
@@ -58,10 +65,10 @@ fun DonutChart(
             val d = size.minDimension - stroke
             val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
             val arcSize = Size(d, d)
-            drawArc(LastroColors.Line, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
+            drawArc(LastroColors.SurfaceHigh, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
             val total = slices.sumOf { it.value.toDouble() }.toFloat()
             if (total <= 0f) return@Canvas
-            val gap = if (slices.size > 1) 2.5f else 0f
+            val gap = if (slices.size > 1) 3f else 0f
             var start = -90f
             slices.forEach { s ->
                 val sweep = 360f * (s.value / total) * progress.value
@@ -75,21 +82,42 @@ fun DonutChart(
     }
 }
 
-/** Sparkline com preenchimento em degradê; o último ponto ganha um marcador. */
+/** Sparkline que se desenha da esquerda para a direita, com degradê e marcador pulsante. */
 @Composable
-fun Sparkline(values: List<Long>, color: Color, modifier: Modifier = Modifier) {
+fun Sparkline(
+    values: List<Long>,
+    color: Color,
+    modifier: Modifier = Modifier,
+    halo: Color = LastroColors.Surface,
+    strokeWidth: Dp = 2.5.dp,
+) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(values) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+    }
+    val pulse = rememberInfiniteTransition(label = "sparkPulse")
+    val ring by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Restart), label = "ring")
     Canvas(modifier) {
         if (values.size < 2) return@Canvas
         val min = values.min().toFloat()
         val max = values.max().toFloat()
         val range = (max - min).takeIf { it > 0f } ?: 1f
         val stepX = size.width / (values.size - 1)
-        val pad = 6.dp.toPx()
+        val pad = 8.dp.toPx()
         fun y(v: Long) = pad + (size.height - pad * 2) * (1f - (v - min) / range)
+        // Curva suave (Bezier cúbica entre os pontos).
         val line = Path()
         values.forEachIndexed { i, v ->
             val x = i * stepX
-            if (i == 0) line.moveTo(x, y(v)) else line.lineTo(x, y(v))
+            if (i == 0) {
+                line.moveTo(x, y(v))
+            } else {
+                val px = (i - 1) * stepX
+                val py = y(values[i - 1])
+                val cx = (px + x) / 2f
+                line.cubicTo(cx, py, cx, y(v), x, y(v))
+            }
         }
         val fill = Path().apply {
             addPath(line)
@@ -97,11 +125,16 @@ fun Sparkline(values: List<Long>, color: Color, modifier: Modifier = Modifier) {
             lineTo(0f, size.height)
             close()
         }
-        drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), Color.Transparent)))
-        drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val last = Offset(size.width, y(values.last()))
-        drawCircle(LastroColors.Background, 6.dp.toPx(), last)
-        drawCircle(color, 4.dp.toPx(), last)
+        clipRect(right = size.width * progress.value + 1f) {
+            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent)))
+            drawPath(line, color, style = Stroke(strokeWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        if (progress.value >= 0.999f) {
+            val last = Offset(size.width, y(values.last()))
+            drawCircle(color.copy(alpha = 0.35f * (1f - ring)), 4.dp.toPx() + 10.dp.toPx() * ring, last)
+            drawCircle(halo, 6.dp.toPx(), last)
+            drawCircle(color, 4.dp.toPx(), last)
+        }
     }
 }
 
@@ -114,7 +147,7 @@ fun MonthBars(groups: List<BarGroup>, modifier: Modifier = Modifier, height: Dp 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(groups) {
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
     }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
         groups.forEachIndexed { index, g ->
@@ -140,36 +173,44 @@ private fun Bar(fraction: Float, color: Color) {
     Box(
         Modifier
             .width(10.dp)
-            .fillMaxHeight(fraction.coerceIn(0.015f, 1f))
-            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+            .fillMaxHeight(fraction.coerceIn(0.02f, 1f))
+            .clip(RoundedCornerShape(50))
             .background(color),
     )
 }
 
-/** Barra horizontal empilhada (alocação da carteira). */
+/** Barra horizontal empilhada (alocação da carteira), cresce ao aparecer. */
 @Composable
 fun AllocationBar(slices: List<Slice>, modifier: Modifier = Modifier, height: Dp = 12.dp) {
     val total = slices.sumOf { it.value.toDouble() }.toFloat()
-    Row(
-        modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(LastroColors.Line),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (total > 0f) {
-            slices.filter { it.value > 0f }.forEach { s ->
-                Box(Modifier.weight(s.value / total).fillMaxHeight().background(s.color))
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(slices) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+    }
+    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).background(LastroColors.SurfaceHigh)) {
+        Row(
+            Modifier.fillMaxWidth(progress.value.coerceAtLeast(0.001f)).height(height).clip(RoundedCornerShape(50)),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (total > 0f) {
+                slices.filter { it.value > 0f }.forEach { s ->
+                    Box(Modifier.weight(s.value / total).fillMaxHeight().background(s.color))
+                }
             }
         }
     }
 }
 
-/** Anel de progresso para metas. */
+/** Anel de progresso para metas, preenche com animação. */
 @Composable
 fun ProgressRing(fraction: Float, color: Color, modifier: Modifier = Modifier, size: Dp = 56.dp, thickness: Dp = 6.dp) {
+    val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(1000, easing = FastOutSlowInEasing), label = "ring")
     Canvas(modifier.size(size)) {
         val stroke = thickness.toPx()
         val d = this.size.minDimension - stroke
         val tl = Offset(stroke / 2, stroke / 2)
-        drawArc(LastroColors.Line, 0f, 360f, false, tl, Size(d, d), style = Stroke(stroke))
-        drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, tl, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Round))
+        drawArc(LastroColors.SurfaceHigh, 0f, 360f, false, tl, Size(d, d), style = Stroke(stroke))
+        drawArc(color, -90f, 360f * animated, false, tl, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Round))
     }
 }

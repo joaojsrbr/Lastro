@@ -1,5 +1,11 @@
 package com.lastro.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -69,8 +75,12 @@ fun lastroFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = LastroColors.Accent,
     unfocusedLabelColor = LastroColors.Muted,
     cursorColor = LastroColors.Accent,
-    focusedContainerColor = Color.Transparent,
-    unfocusedContainerColor = Color.Transparent,
+    focusedContainerColor = LastroColors.Surface,
+    unfocusedContainerColor = LastroColors.Surface,
+    focusedLeadingIconColor = LastroColors.Accent,
+    unfocusedLeadingIconColor = LastroColors.Muted,
+    focusedPlaceholderColor = LastroColors.Faint,
+    unfocusedPlaceholderColor = LastroColors.Faint,
 )
 
 @Composable
@@ -88,7 +98,7 @@ fun LastroTextField(
         label = { Text(label) },
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = lastroFieldColors(),
         modifier = modifier.fillMaxWidth(),
     )
@@ -105,13 +115,13 @@ fun MoneyField(cents: Long, onChange: (Long) -> Unit, label: String, modifier: M
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = LastroFonts.Mono),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = lastroFieldColors(),
         modifier = modifier.fillMaxWidth(),
     )
 }
 
-/** Teclado numérico próprio do editor de lançamentos. */
+/** Teclado numérico próprio do editor de lançamentos, com mola e vibração leve. */
 @Composable
 fun AmountKeypad(onDigits: (String) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier) {
     val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("00", "0", "⌫"))
@@ -119,19 +129,20 @@ fun AmountKeypad(onDigits: (String) -> Unit, onBackspace: () -> Unit, modifier: 
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { key ->
+                    val isBack = key == "⌫"
                     Box(
                         Modifier
                             .weight(1f)
                             .height(54.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LastroColors.Surface)
-                            .clickable { if (key == "⌫") onBackspace() else onDigits(key) },
+                            .bounceClick(haptic = true, pressed = 0.9f) { if (isBack) onBackspace() else onDigits(key) }
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isBack) LastroColors.SurfaceHigh else LastroColors.Surface),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (key == "⌫") {
-                            Icon(Icons.Rounded.Backspace, contentDescription = "Apagar", tint = LastroColors.Muted)
+                        if (isBack) {
+                            Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Apagar", tint = LastroColors.Muted)
                         } else {
-                            Text(key, style = MaterialTheme.typography.headlineMedium, color = LastroColors.Ink)
+                            Text(key, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"), color = LastroColors.Ink)
                         }
                     }
                 }
@@ -140,7 +151,7 @@ fun AmountKeypad(onDigits: (String) -> Unit, onBackspace: () -> Unit, modifier: 
     }
 }
 
-/** Folha inferior simples (Dialog alinhado embaixo) para formulários. */
+/** Folha inferior (Dialog alinhado embaixo) para formulários; sobe com mola ao abrir. */
 @Composable
 fun LastroSheet(
     title: String,
@@ -150,32 +161,38 @@ fun LastroSheet(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val scrimSource = remember { MutableInteractionSource() }
         val sheetSource = remember { MutableInteractionSource() }
+        val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+        val shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f))
+                .background(Color.Black.copy(alpha = 0.5f))
                 .clickable(interactionSource = scrimSource, indication = null, onClick = onDismiss)
                 .imePadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(interactionSource = sheetSource, indication = null, onClick = {})
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(LastroColors.Surface)
-                    .border(1.dp, LastroColors.Line, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            AnimatedVisibility(
+                visibleState = visible,
+                enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
             ) {
-                Box(
-                    Modifier.align(Alignment.CenterHorizontally).size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(50)).background(LastroColors.Line),
-                )
-                Text(title, style = MaterialTheme.typography.headlineMedium, color = LastroColors.Ink)
-                content()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(interactionSource = sheetSource, indication = null, onClick = {})
+                        .clip(shape)
+                        .background(LastroColors.Surface)
+                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp)
+                            .clip(RoundedCornerShape(50)).background(LastroColors.Line),
+                    )
+                    Text(title, style = MaterialTheme.typography.headlineMedium, color = LastroColors.Ink)
+                    content()
+                }
             }
         }
     }
@@ -193,10 +210,10 @@ fun ColorPicker(selected: Long, onSelect: (Long) -> Unit, modifier: Modifier = M
                     .clip(CircleShape)
                     .background(Color(c))
                     .border(if (on) 3.dp else 0.dp, if (on) LastroColors.Ink else Color.Transparent, CircleShape)
-                    .clickable { onSelect(c) },
+                    .bounceClick(pressed = 0.85f) { onSelect(c) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (on) Icon(Icons.Rounded.Check, contentDescription = null, tint = LastroColors.OnAccent, modifier = Modifier.size(18.dp))
+                if (on) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -228,7 +245,7 @@ fun IconPicker(selected: String, color: Color, onSelect: (String) -> Unit, modif
 @Composable
 fun DateField(epochDay: Long, onChange: (Long) -> Unit, label: String, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier
             .fillMaxWidth()
@@ -288,7 +305,8 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = LastroColors.SurfaceHigh,
+        containerColor = LastroColors.Surface,
+        shape = RoundedCornerShape(28.dp),
         title = { Text(title, style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink) },
         text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = LastroColors.Muted) },
         confirmButton = {

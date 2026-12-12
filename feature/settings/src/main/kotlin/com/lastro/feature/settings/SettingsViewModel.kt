@@ -8,6 +8,8 @@ import com.lastro.core.data.SettingsRepository
 import com.lastro.core.domain.ObserveOverviewUseCase
 import com.lastro.core.model.Account
 import com.lastro.core.model.Category
+import com.lastro.core.model.AccentChoice
+import com.lastro.core.model.ThemeMode
 import com.lastro.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -54,6 +56,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setLock(enabled: Boolean) { viewModelScope.launch { settingsRepository.setLockEnabled(enabled) } }
     fun setHideValues(hidden: Boolean) { viewModelScope.launch { settingsRepository.setHideValues(hidden) } }
+    fun setThemeMode(mode: ThemeMode) { viewModelScope.launch { settingsRepository.setThemeMode(mode) } }
+    fun setAccent(accent: AccentChoice) { viewModelScope.launch { settingsRepository.setAccent(accent) } }
 
     suspend fun exportJson(): String = backup.exportJson()
     suspend fun exportCsv(): String = backup.exportCsv()

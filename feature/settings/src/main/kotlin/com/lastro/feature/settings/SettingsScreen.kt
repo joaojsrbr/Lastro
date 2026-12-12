@@ -39,7 +39,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lastro.core.designsystem.component.AccentPicker
 import com.lastro.core.designsystem.component.CategoryGlyph
+import com.lastro.core.designsystem.component.LastroCard
+import com.lastro.core.designsystem.component.ThemeModePicker
+import com.lastro.core.designsystem.component.enterAnimation
 import com.lastro.core.designsystem.component.LastroIcons
 import com.lastro.core.designsystem.component.LastroSwitch
 import com.lastro.core.designsystem.component.LedgerRow
@@ -100,9 +104,24 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
 
     LazyColumn(
         Modifier.fillMaxSize().background(LastroColors.Background),
-        contentPadding = PaddingValues(bottom = 120.dp),
+        contentPadding = PaddingValues(bottom = 150.dp),
     ) {
-        item { ScreenHeader("Mais") }
+        item { ScreenHeader("Mais", subtitle = "Contas, categorias, aparência e dados") }
+
+        // Aparência
+        item {
+            SectionHeader("Aparência", Modifier.padding(horizontal = 20.dp))
+            LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp).enterAnimation(1)) {
+                Text("Tema", style = MaterialTheme.typography.titleSmall, color = LastroColors.Ink)
+                Spacer(Modifier.height(10.dp))
+                ThemeModePicker(selected = state.settings.themeMode, onSelect = viewModel::setThemeMode)
+                Spacer(Modifier.height(18.dp))
+                Text("Cor de destaque", style = MaterialTheme.typography.titleSmall, color = LastroColors.Ink)
+                Spacer(Modifier.height(10.dp))
+                AccentPicker(selected = state.settings.accent, onSelect = viewModel::setAccent)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
 
         // Contas
         item {

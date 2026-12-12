@@ -1,5 +1,14 @@
 package com.lastro.feature.transactions
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextAlign
+import com.lastro.core.designsystem.component.RoundIconButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -123,18 +132,19 @@ internal fun TransactionEditorScreen(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = LastroColors.Ink) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Icons.Rounded.Close, "Fechar", onClose)
             Text(
                 if (state.isNew) "Novo lançamento" else "Editar lançamento",
                 style = MaterialTheme.typography.titleMedium,
                 color = LastroColors.Ink,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
             if (!state.isNew) {
-                IconButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir", tint = LastroColors.Expense)
-                }
+                RoundIconButton(Icons.Rounded.DeleteOutline, "Excluir", { confirmDelete = true }, tint = LastroColors.Expense)
+            } else {
+                Spacer(Modifier.size(44.dp))
             }
         }
 
@@ -145,13 +155,21 @@ internal fun TransactionEditorScreen(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
 
-        // O número é o herói da tela.
+        // O número é o herói da tela: cada dígito dá um "pulo" ao ser digitado.
+        val bump = remember { Animatable(1f) }
+        LaunchedEffect(state.cents) {
+            bump.snapTo(1.06f)
+            bump.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        }
         MoneyText(
             cents = state.cents,
-            style = LastroType.Hero,
+            style = LastroType.Hero.copy(fontSize = 46.sp, lineHeight = 52.sp),
             color = amountColor,
             reveal = true,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 14.dp),
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(vertical = 16.dp)
+                .graphicsLayer { scaleX = bump.value; scaleY = bump.value },
         )
 
         Column(
@@ -184,12 +202,19 @@ internal fun TransactionEditorScreen(
                             Modifier
                                 .width(76.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, if (on) color else Color.Transparent, RoundedCornerShape(16.dp))
+                                .background(if (on) color.copy(alpha = 0.10f) else Color.Transparent)
+                                .border(1.5.dp, if (on) color else Color.Transparent, RoundedCornerShape(16.dp))
                                 .clickable { onCategory(c.id) }
                                 .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            CategoryGlyph(LastroIcons.category(c.icon), color, size = 44.dp)
+                            val glyphScale by animateFloatAsState(if (on) 1.12f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "catScale")
+                            CategoryGlyph(
+                                LastroIcons.category(c.icon),
+                                color,
+                                size = 44.dp,
+                                modifier = Modifier.graphicsLayer { scaleX = glyphScale; scaleY = glyphScale },
+                            )
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 c.name,

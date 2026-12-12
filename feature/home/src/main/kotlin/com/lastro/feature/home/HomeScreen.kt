@@ -1,7 +1,6 @@
 package com.lastro.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,43 +15,60 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.SouthWest
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import com.lastro.core.designsystem.Format
+import com.lastro.core.designsystem.component.CategoryGlyph
 import com.lastro.core.designsystem.component.DonutChart
+import com.lastro.core.designsystem.component.EmptyState
+import com.lastro.core.designsystem.component.HeroCard
 import com.lastro.core.designsystem.component.LastroCard
 import com.lastro.core.designsystem.component.LastroIcons
 import com.lastro.core.designsystem.component.LedgerRow
 import com.lastro.core.designsystem.component.MoneyText
+import com.lastro.core.designsystem.component.ProgressLine
+import com.lastro.core.designsystem.component.RoundIconButton
 import com.lastro.core.designsystem.component.SectionHeader
-import com.lastro.core.designsystem.component.SecondaryButton
 import com.lastro.core.designsystem.component.Slice
 import com.lastro.core.designsystem.component.Sparkline
-import com.lastro.core.designsystem.component.Stat
+import com.lastro.core.designsystem.component.enterAnimation
 import com.lastro.core.designsystem.theme.LastroColors
 import com.lastro.core.designsystem.theme.LastroType
+import com.lastro.core.model.AccountType
 import com.lastro.core.model.TransactionType
 import com.lastro.core.model.todayEpochDay
 import com.lastro.core.ui.TransactionRow
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 
 @Composable
@@ -76,6 +92,20 @@ internal fun HomeEntry(
     )
 }
 
+private fun greeting(): String = when (LocalTime.now().hour) {
+    in 5..11 -> "Bom dia"
+    in 12..17 -> "Boa tarde"
+    else -> "Boa noite"
+}
+
+private fun accountIcon(type: AccountType): ImageVector = when (type) {
+    AccountType.CHECKING -> Icons.Rounded.AccountBalance
+    AccountType.SAVINGS -> Icons.Rounded.Savings
+    AccountType.CREDIT_CARD -> Icons.Rounded.CreditCard
+    AccountType.CASH -> Icons.Rounded.Payments
+    AccountType.INVESTMENT -> Icons.Rounded.ShowChart
+}
+
 @Composable
 internal fun HomeScreen(
     state: HomeUiState,
@@ -89,91 +119,95 @@ internal fun HomeScreen(
     val today = todayEpochDay()
     LazyColumn(
         Modifier.fillMaxSize().background(LastroColors.Background),
-        contentPadding = PaddingValues(bottom = 120.dp),
+        contentPadding = PaddingValues(bottom = 150.dp),
     ) {
-        // ---- Patrimônio -------------------------------------------------
-        item {
-            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp)) {
-                Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // ---- Saudação ---------------------------------------------------
+        item(key = "greet") {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).enterAnimation(0, 12),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        Format.dayHeader(today, today + 99).lowercase(Format.locale),
-                        style = LastroType.FigureSmall,
+                        Format.fullDate(today).replaceFirstChar { it.uppercase() },
+                        style = LastroType.Caption,
                         color = LastroColors.Muted,
-                        modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onToggleHide) {
-                        Icon(
-                            if (state.hideValues) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = if (state.hideValues) "Mostrar valores" else "Ocultar valores",
-                            tint = LastroColors.Muted,
-                        )
-                    }
+                    Text("${greeting()}!", style = MaterialTheme.typography.headlineMedium, color = LastroColors.Ink)
                 }
-                Text("Patrimônio", style = MaterialTheme.typography.bodyMedium, color = LastroColors.Muted, modifier = Modifier.padding(horizontal = 20.dp))
-                MoneyText(state.netWorth, style = LastroType.Hero, color = LastroColors.Ink, modifier = Modifier.padding(horizontal = 20.dp))
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MoneyText(
-                        state.historyChange,
-                        signed = true,
-                        color = if (state.historyChange >= 0) LastroColors.Income else LastroColors.Expense,
-                    )
-                    Text("  em relação ao fim do mês passado", style = MaterialTheme.typography.bodySmall, color = LastroColors.Muted)
+                RoundIconButton(
+                    icon = if (state.hideValues) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (state.hideValues) "Mostrar valores" else "Ocultar valores",
+                    onClick = onToggleHide,
+                )
+            }
+        }
+
+        // ---- Patrimônio (cartão-herói) ---------------------------------
+        item(key = "hero") {
+            HeroCard(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).enterAnimation(1),
+                onClick = onOpenReports,
+            ) {
+                Text("PATRIMÔNIO TOTAL", style = LastroType.Overline, color = Color.White.copy(alpha = 0.75f))
+                Spacer(Modifier.height(6.dp))
+                MoneyText(state.netWorth, style = LastroType.Hero, color = Color.White, animate = true)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val up = state.historyChange >= 0
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        MoneyText(state.historyChange, signed = true, style = LastroType.FigureSmall, color = Color.White)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("desde o mês passado", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                 }
                 if (state.history.size >= 2) {
                     Sparkline(
                         values = state.history,
-                        color = LastroColors.Accent,
-                        modifier = Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                        color = Color.White,
+                        halo = LastroColors.HeroEnd,
+                        modifier = Modifier.fillMaxWidth().height(76.dp).padding(top = 14.dp),
                     )
                 }
             }
         }
 
-        // ---- Contas -----------------------------------------------------
-        item {
+        // ---- Entrou / Saiu ---------------------------------------------
+        item(key = "month") {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).enterAnimation(2),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                state.accounts.forEach { ab ->
-                    LastroCard(Modifier.width(168.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(ab.account.color)))
-                            Spacer(Modifier.width(8.dp))
-                            Text(ab.account.name, style = MaterialTheme.typography.labelMedium, color = LastroColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        MoneyText(ab.balance, color = if (ab.balance < 0) LastroColors.Expense else LastroColors.Ink)
-                    }
-                }
-                LastroCard(Modifier.width(168.dp), onClick = onOpenPortfolio) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(LastroColors.Accent))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Investimentos", style = MaterialTheme.typography.labelMedium, color = LastroColors.Muted)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    MoneyText(state.portfolioValue, color = LastroColors.Ink)
-                }
+                FlowCard("Entrou", state.month.income, LastroColors.Income, Icons.Rounded.SouthWest, Modifier.weight(1f), onOpenReports)
+                FlowCard("Saiu", state.month.expense, LastroColors.Expense, Icons.Rounded.NorthEast, Modifier.weight(1f), onOpenReports)
             }
-        }
-
-        // ---- Mês --------------------------------------------------------
-        item {
-            val monthName = Format.month(YearMonth.now())
-            LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), onClick = onOpenReports) {
-                Text(monthName, style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink)
-                Spacer(Modifier.height(12.dp))
-                Row {
-                    Stat("Entrou", Modifier.weight(1f)) { MoneyText(state.month.income, style = LastroType.Amount, color = LastroColors.Income) }
-                    Stat("Saiu", Modifier.weight(1f)) { MoneyText(state.month.expense, style = LastroType.Amount, color = LastroColors.Expense) }
-                }
-                if (state.previousMonthExpense > 0) {
+            if (state.previousMonthExpense > 0) {
+                val pace = state.month.expense.toFloat() / state.previousMonthExpense
+                LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).enterAnimation(3)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Ritmo de gastos em ${Format.month(YearMonth.now()).lowercase(Format.locale)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = LastroColors.Ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(Format.percent(pace, signed = false), style = LastroType.Figure, color = if (pace > 1f) LastroColors.Expense else LastroColors.Ink)
+                    }
                     Spacer(Modifier.height(10.dp))
-                    val day = LocalDate.now().dayOfMonth.toFloat()
-                    val pace = state.month.expense.toFloat() / state.previousMonthExpense
+                    ProgressLine(pace, LastroColors.Accent)
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "Até o dia ${day.toInt()}, você gastou ${Format.percent(pace, signed = false)} do total do mês passado.",
+                        "Até o dia ${LocalDate.now().dayOfMonth}, você gastou ${Format.percent(pace, signed = false)} do total do mês passado.",
                         style = MaterialTheme.typography.bodySmall,
                         color = LastroColors.Muted,
                     )
@@ -181,17 +215,46 @@ internal fun HomeScreen(
             }
         }
 
+        // ---- Contas -----------------------------------------------------
+        item(key = "accounts-h") { SectionHeader("Suas contas", Modifier.padding(horizontal = 20.dp)) }
+        item(key = "accounts") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(state.accounts, key = { _, ab -> "acc-${ab.account.id}" }) { i, ab ->
+                    val color = Color(ab.account.color)
+                    LastroCard(Modifier.width(170.dp).enterAnimation(i, 0)) {
+                        CategoryGlyph(accountIcon(ab.account.type), color, size = 38.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text(ab.account.name, style = MaterialTheme.typography.labelMedium, color = LastroColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(2.dp))
+                        MoneyText(ab.balance, color = if (ab.balance < 0) LastroColors.Expense else LastroColors.Ink, animate = true)
+                    }
+                }
+                item(key = "acc-portfolio") {
+                    LastroCard(Modifier.width(170.dp).enterAnimation(state.accounts.size, 0), onClick = onOpenPortfolio) {
+                        CategoryGlyph(Icons.Rounded.ShowChart, LastroColors.Accent, size = 38.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text("Investimentos", style = MaterialTheme.typography.labelMedium, color = LastroColors.Muted)
+                        Spacer(Modifier.height(2.dp))
+                        MoneyText(state.portfolioValue, color = LastroColors.Ink, animate = true)
+                    }
+                }
+            }
+        }
+
         // ---- Para onde foi ----------------------------------------------
         if (state.spending.isNotEmpty()) {
-            item {
-                LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), onClick = onOpenReports) {
+            item(key = "spending") {
+                LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).enterAnimation(4), onClick = onOpenReports) {
                     Text("Para onde foi", style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink)
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DonutChart(
                             slices = state.spending.map { Slice(it.amount.toFloat(), it.color) },
-                            modifier = Modifier.size(132.dp),
-                            thickness = 14.dp,
+                            modifier = Modifier.size(128.dp),
+                            thickness = 16.dp,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("gasto", style = LastroType.Caption, color = LastroColors.Muted)
@@ -199,11 +262,11 @@ internal fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.width(18.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             val total = state.spending.sumOf { it.amount }.coerceAtLeast(1)
                             state.spending.forEach { s ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(8.dp).clip(CircleShape).background(s.color))
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(s.color))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         s.category?.name ?: "Outros",
@@ -224,20 +287,26 @@ internal fun HomeScreen(
 
         // ---- Alertas de orçamento ---------------------------------------
         if (state.budgetAlerts.isNotEmpty()) {
-            item {
-                LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), onClick = onOpenPlanning) {
+            item(key = "alerts") {
+                LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).enterAnimation(5), onClick = onOpenPlanning) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = LastroColors.Warning)
-                        Spacer(Modifier.width(10.dp))
+                        CategoryGlyph(Icons.Rounded.WarningAmber, LastroColors.Warning, size = 36.dp)
+                        Spacer(Modifier.width(12.dp))
                         Text("Orçamentos no limite", style = MaterialTheme.typography.titleSmall, color = LastroColors.Ink)
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(12.dp))
                     state.budgetAlerts.take(3).forEach { a ->
-                        Text(
-                            "${a.category.name}: ${Format.percent(a.fraction, signed = false)} usado",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (a.fraction > 1f) LastroColors.Expense else LastroColors.Warning,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(a.category.name, style = MaterialTheme.typography.bodySmall, color = LastroColors.Ink, modifier = Modifier.weight(1f))
+                            Text(
+                                Format.percent(a.fraction, signed = false),
+                                style = LastroType.FigureSmall,
+                                color = if (a.fraction > 1f) LastroColors.Expense else LastroColors.Warning,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        ProgressLine(a.fraction, LastroColors.Warning, height = 6.dp)
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
             }
@@ -245,40 +314,73 @@ internal fun HomeScreen(
 
         // ---- Próximos ---------------------------------------------------
         if (state.upcoming.isNotEmpty()) {
-            item { SectionHeader("Próximos", Modifier.padding(horizontal = 20.dp), action = "Planos", onAction = onOpenPlanning) }
-            items(state.upcoming, key = { "up-${it.id}" }) { r ->
-                LedgerRow(
-                    icon = if (r.type == TransactionType.TRANSFER) LastroIcons.Transfer else LastroIcons.category(null),
-                    iconColor = LastroColors.Muted,
-                    title = r.name,
-                    subtitle = Format.dayHeader(r.nextEpochDay, today),
-                ) {
-                    MoneyText(if (r.type == TransactionType.EXPENSE) -r.amount else r.amount, signed = r.type == TransactionType.INCOME, color = LastroColors.Muted)
+            item(key = "upcoming") {
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    SectionHeader("Próximos", action = "Planos", onAction = onOpenPlanning)
+                    LastroCard(Modifier.fillMaxWidth().enterAnimation(0), contentPadding = PaddingValues(vertical = 6.dp)) {
+                        state.upcoming.forEach { r ->
+                            LedgerRow(
+                                icon = if (r.type == TransactionType.TRANSFER) LastroIcons.Transfer else LastroIcons.category(null),
+                                iconColor = LastroColors.Accent,
+                                title = r.name,
+                                subtitle = Format.dayHeader(r.nextEpochDay, today),
+                            ) {
+                                MoneyText(
+                                    if (r.type == TransactionType.EXPENSE) -r.amount else r.amount,
+                                    signed = r.type == TransactionType.INCOME,
+                                    color = LastroColors.Muted,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
         // ---- Recentes ---------------------------------------------------
-        item { SectionHeader("Recentes", Modifier.padding(horizontal = 20.dp), action = "Ver extrato", onAction = onSeeAllTransactions) }
-        if (state.recent.isEmpty() && !state.loading) {
-            item {
-                Text(
-                    "Toque no + para registrar o primeiro lançamento.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LastroColors.Muted,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+        item(key = "recent") {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                SectionHeader("Recentes", action = "Ver extrato", onAction = onSeeAllTransactions)
+                if (state.recent.isEmpty() && !state.loading) {
+                    LastroCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+                        EmptyState(
+                            title = "Nenhum lançamento ainda",
+                            body = "Toque no + para registrar seu primeiro gasto ou receita.",
+                        )
+                    }
+                } else if (state.recent.isNotEmpty()) {
+                    LastroCard(Modifier.fillMaxWidth().enterAnimation(0), contentPadding = PaddingValues(vertical = 6.dp)) {
+                        state.recent.forEach { item ->
+                            TransactionRow(item, onClick = { onOpenTransaction(item.id) })
+                        }
+                    }
+                }
             }
         }
-        items(state.recent, key = { "rec-${it.id}" }) { item ->
-            TransactionRow(item, onClick = { onOpenTransaction(item.id) })
+    }
+}
+
+@Composable
+private fun FlowCard(
+    label: String,
+    cents: Long,
+    color: Color,
+    icon: ImageVector,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    LastroCard(modifier, onClick = onClick, contentPadding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(color.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = LastroColors.Muted)
         }
-        item {
-            SecondaryButton(
-                "Relatórios completos",
-                onOpenReports,
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-            )
-        }
+        Spacer(Modifier.height(12.dp))
+        MoneyText(cents, style = LastroType.Amount, color = LastroColors.Ink, animate = true)
     }
 }

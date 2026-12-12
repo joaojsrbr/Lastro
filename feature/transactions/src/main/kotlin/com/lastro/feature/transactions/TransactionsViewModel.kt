@@ -10,7 +10,9 @@ import com.lastro.core.domain.ObserveOverviewUseCase
 import com.lastro.core.domain.Overview
 import com.lastro.core.model.Transaction
 import com.lastro.core.model.TransactionType
+import com.lastro.core.data.FinanceRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +37,11 @@ data class TransactionsUiState(
 @HiltViewModel
 class TransactionsViewModel @Inject constructor(
     observeOverview: ObserveOverviewUseCase,
+    private val finance: FinanceRepository,
 ) : ViewModel() {
+
+    /** Último lançamento apagado por gesto, guardado para o "Desfazer". */
+    private var lastDeleted: Transaction? = null
 
     private val month = MutableStateFlow(YearMonth.now())
     private val query = MutableStateFlow("")
@@ -49,6 +55,19 @@ class TransactionsViewModel @Inject constructor(
     fun nextMonth() { month.value = month.value.plusMonths(1) }
     fun setQuery(value: String) { query.value = value }
     fun setFilter(value: TxFilter) { filter.value = value }
+
+    fun delete(id: Long) {
+        viewModelScope.launch {
+            lastDeleted = finance.getTransaction(id)
+            finance.deleteTransaction(id)
+        }
+    }
+
+    fun undoDelete() {
+        val t = lastDeleted ?: return
+        lastDeleted = null
+        viewModelScope.launch { finance.upsertTransaction(t) }
+    }
 
     private fun build(o: Overview, m: YearMonth, q: String, f: TxFilter): TransactionsUiState {
         val searching = q.isNotBlank()

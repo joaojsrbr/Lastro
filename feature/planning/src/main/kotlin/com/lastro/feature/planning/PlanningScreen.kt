@@ -1,5 +1,6 @@
 package com.lastro.feature.planning
 
+import com.lastro.core.designsystem.component.RoundIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,17 +69,23 @@ internal fun PlanningEntry(viewModel: PlanningViewModel = hiltViewModel()) {
 
     LazyColumn(
         Modifier.fillMaxSize().background(LastroColors.Background),
-        contentPadding = PaddingValues(bottom = 120.dp),
+        contentPadding = PaddingValues(bottom = 150.dp),
     ) {
         item {
-            ScreenHeader(title = "Planos") {
-                IconButton(onClick = {
-                    sheet = when (tab) {
-                        0 -> PlanSheet.EditBudget(null)
-                        1 -> PlanSheet.EditGoal(null)
-                        else -> PlanSheet.EditRecurring(null)
-                    }
-                }) { Icon(Icons.Rounded.Add, contentDescription = "Adicionar", tint = LastroColors.Accent) }
+            ScreenHeader(title = "Planos", subtitle = "Orçamentos, metas e contas fixas") {
+                RoundIconButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Adicionar",
+                    tint = LastroColors.OnAccent,
+                    background = LastroColors.Accent,
+                    onClick = {
+                        sheet = when (tab) {
+                            0 -> PlanSheet.EditBudget(null)
+                            1 -> PlanSheet.EditGoal(null)
+                            else -> PlanSheet.EditRecurring(null)
+                        }
+                    },
+                )
             }
             Segmented(
                 options = listOf("Orçamentos", "Metas", "Recorrentes"),
