@@ -1,0 +1,233 @@
+package com.lastro.feature.settings
+
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lastro.core.designsystem.component.CategoryGlyph
+import com.lastro.core.designsystem.component.LastroIcons
+import com.lastro.core.designsystem.component.LastroSwitch
+import com.lastro.core.designsystem.component.LedgerRow
+import com.lastro.core.designsystem.component.MoneyText
+import com.lastro.core.designsystem.component.ScreenHeader
+import com.lastro.core.designsystem.component.SectionHeader
+import com.lastro.core.designsystem.component.SettingRow
+import com.lastro.core.designsystem.theme.LastroColors
+import com.lastro.core.model.Account
+import com.lastro.core.model.Category
+import com.lastro.core.model.CategoryKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+private sealed interface SettingsSheet {
+    data class EditAccount(val account: Account?) : SettingsSheet
+    data class EditCategory(val category: Category?) : SettingsSheet
+}
+
+@Composable
+internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sheet by remember { mutableStateOf<SettingsSheet?>(null) }
+    var showAllCategories by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
+    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = writeText(context, uri, viewModel.exportJson())
+            viewModel.notify(if (ok) "Backup salvo." else "Não foi possível salvar o arquivo.")
+        }
+    }
+    val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = writeText(context, uri, "﻿" + viewModel.exportCsv())
+            viewModel.notify(if (ok) "CSV exportado." else "Não foi possível salvar o arquivo.")
+        }
+    }
+    val importJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val text = readText(context, uri)
+            if (text != null) viewModel.importJson(text) else viewModel.notify("Não foi possível ler o arquivo.")
+        }
+    }
+
+    val biometricAvailable = remember {
+        BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(LastroColors.Background),
+        contentPadding = PaddingValues(bottom = 120.dp),
+    ) {
+        item { ScreenHeader("Mais") }
+
+        // Contas
+        item {
+            SectionHeader("Contas", Modifier.padding(horizontal = 20.dp), action = "Nova conta", onAction = { sheet = SettingsSheet.EditAccount(null) })
+        }
+        items(state.accounts, key = { "acc-${it.first.id}" }) { (account, balance) ->
+            LedgerRow(
+                icon = LastroIcons.category(accountIcon(account)),
+                iconColor = Color(account.color),
+                title = account.name,
+                subtitle = accountTypeLabel(account.type) + if (account.archived) " · arquivada" else "",
+                onClick = { sheet = SettingsSheet.EditAccount(account) },
+            ) {
+                MoneyText(balance, color = if (balance < 0) LastroColors.Expense else LastroColors.Ink)
+            }
+        }
+
+        // Categorias
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader("Categorias", Modifier.padding(horizontal = 20.dp), action = "Nova", onAction = { sheet = SettingsSheet.EditCategory(null) })
+        }
+        val cats = if (showAllCategories) state.categories else state.categories.take(6)
+        items(cats, key = { "cat-${it.id}" }) { c ->
+            SettingRow(
+                title = c.name,
+                subtitle = if (c.kind == CategoryKind.EXPENSE) "Despesa" else "Receita",
+                onClick = { sheet = SettingsSheet.EditCategory(c) },
+                trailing = { CategoryGlyph(LastroIcons.category(c.icon), Color(c.color), size = 32.dp) },
+            )
+        }
+        if (state.categories.size > 6) {
+            item {
+                SettingRow(
+                    title = if (showAllCategories) "Mostrar menos" else "Ver todas (${state.categories.size})",
+                    onClick = { showAllCategories = !showAllCategories },
+                )
+            }
+        }
+
+        // Preferências
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader("Privacidade", Modifier.padding(horizontal = 20.dp))
+            SettingRow(
+                title = "Bloquear com biometria",
+                subtitle = if (biometricAvailable) "Pede digital, rosto ou PIN ao abrir" else "Configure uma trava de tela no Android primeiro",
+                icon = Icons.Rounded.Fingerprint,
+                trailing = {
+                    LastroSwitch(checked = state.settings.lockEnabled, onCheckedChange = { on ->
+                        if (!on || biometricAvailable) viewModel.setLock(on) else viewModel.notify("Nenhuma biometria ou PIN configurado.")
+                    })
+                },
+            )
+            SettingRow(
+                title = "Modo discreto",
+                subtitle = "Esconde valores — útil em público",
+                icon = Icons.Rounded.VisibilityOff,
+                trailing = { LastroSwitch(checked = state.settings.hideValues, onCheckedChange = viewModel::setHideValues) },
+            )
+        }
+
+        // Dados
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader("Dados", Modifier.padding(horizontal = 20.dp))
+            SettingRow(title = "Relatórios", subtitle = "Mês a mês, categorias e patrimônio", icon = Icons.Rounded.BarChart, onClick = onOpenReports)
+            SettingRow(
+                title = "Exportar backup",
+                subtitle = "Arquivo JSON com tudo · ${state.transactionCount} lançamentos",
+                icon = Icons.Rounded.FileUpload,
+                onClick = { exportJson.launch("lastro-backup-${LocalDate.now()}.json") },
+            )
+            SettingRow(
+                title = "Restaurar backup",
+                subtitle = "Substitui os dados atuais",
+                icon = Icons.Rounded.FileDownload,
+                onClick = { importJson.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+            )
+            SettingRow(
+                title = "Exportar CSV",
+                subtitle = "Planilha de lançamentos (Excel, Sheets)",
+                icon = Icons.Rounded.TableChart,
+                onClick = { exportCsv.launch("lastro-lancamentos-${LocalDate.now()}.csv") },
+            )
+        }
+
+        item {
+            HorizontalDivider(color = LastroColors.Line, modifier = Modifier.padding(20.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Text("Lastro", style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink)
+                Text(
+                    "Seus dados ficam só neste aparelho. Nada é enviado para servidores.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LastroColors.Muted,
+                )
+            }
+        }
+    }
+
+    when (val s = sheet) {
+        is SettingsSheet.EditAccount -> AccountSheet(
+            account = s.account,
+            onSave = { viewModel.saveAccount(it); sheet = null },
+            onDelete = { viewModel.deleteAccount(it); sheet = null },
+            onDismiss = { sheet = null },
+        )
+        is SettingsSheet.EditCategory -> CategorySheet(
+            category = s.category,
+            onSave = { viewModel.saveCategory(it); sheet = null },
+            onDelete = { viewModel.deleteCategory(it); sheet = null },
+            onDismiss = { sheet = null },
+        )
+        null -> Unit
+    }
+}
+
+private suspend fun writeText(context: Context, uri: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
+    }.getOrDefault(false)
+}
+
+private suspend fun readText(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+    }.getOrNull()
+}

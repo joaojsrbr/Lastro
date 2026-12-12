@@ -1,0 +1,59 @@
+package com.lastro.app
+
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.lastro.core.data.SettingsRepository
+import com.lastro.core.domain.StartupUseCase
+import com.lastro.core.model.UserSettings
+import com.lastro.core.model.todayEpochDay
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
+
+sealed interface MainUiState {
+    data object Loading : MainUiState
+    data class Ready(val settings: UserSettings) : MainUiState
+}
+
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    settings: SettingsRepository,
+    private val startup: StartupUseCase,
+) : ViewModel() {
+
+    val uiState: StateFlow<MainUiState> = settings.settings
+        .map<UserSettings, MainUiState> { MainUiState.Ready(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState.Loading)
+
+    private val _unlocked = MutableStateFlow(false)
+    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+
+    private var backgroundedAt = 0L
+    private val startupMutex = Mutex()
+
+    fun onUnlocked() { _unlocked.value = true }
+
+    fun onBackground() { backgroundedAt = SystemClock.elapsedRealtime() }
+
+    /** Volta a bloquear se o app ficou mais de 1 minuto em segundo plano. */
+    fun onForeground() {
+        if (backgroundedAt != 0L && SystemClock.elapsedRealtime() - backgroundedAt > RELOCK_AFTER_MS) {
+            _unlocked.value = false
+        }
+        // Dados padrão + recorrências que venceram enquanto o app estava fechado.
+        viewModelScope.launch { startupMutex.withLock { startup(todayEpochDay()) } }
+    }
+
+    private companion object {
+        const val RELOCK_AFTER_MS = 60_000L
+    }
+}
