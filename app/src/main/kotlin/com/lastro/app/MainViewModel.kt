@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lastro.core.data.SettingsRepository
 import com.lastro.core.domain.StartupUseCase
+import com.lastro.core.model.AccentChoice
+import com.lastro.core.model.ThemeMode
 import com.lastro.core.model.UserSettings
 import com.lastro.core.model.todayEpochDay
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,7 +28,7 @@ sealed interface MainUiState {
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val startup: StartupUseCase,
 ) : ViewModel() {
 
@@ -41,6 +43,15 @@ class MainViewModel @Inject constructor(
     private val startupMutex = Mutex()
 
     fun onUnlocked() { _unlocked.value = true }
+
+    fun setThemeMode(mode: ThemeMode) { viewModelScope.launch { settings.setThemeMode(mode) } }
+    fun setAccent(accent: AccentChoice) { viewModelScope.launch { settings.setAccent(accent) } }
+
+    /** Conclui as boas-vindas; quem acabou de configurar não precisa desbloquear. */
+    fun finishOnboarding() {
+        _unlocked.value = true
+        viewModelScope.launch { settings.setOnboardingDone(true) }
+    }
 
     fun onBackground() { backgroundedAt = SystemClock.elapsedRealtime() }
 

@@ -104,9 +104,18 @@ data class Trade(
     val epochDay: Long,
 )
 
+/** Tema do app: segue o sistema, sempre claro ou sempre escuro. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** Cor de destaque escolhida pelo usuário. */
+enum class AccentChoice { VIOLET, EMERALD, BLUE, ORANGE, LIME }
+
 data class UserSettings(
     val lockEnabled: Boolean = false,
     val hideValues: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accent: AccentChoice = AccentChoice.VIOLET,
+    val onboardingDone: Boolean = false,
 )
 
 /** Snapshot completo usado em backup/restauração (JSON). */

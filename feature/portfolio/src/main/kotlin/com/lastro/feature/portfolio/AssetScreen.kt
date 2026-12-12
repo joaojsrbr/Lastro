@@ -1,5 +1,7 @@
 package com.lastro.feature.portfolio
 
+import androidx.compose.foundation.layout.width
+import com.lastro.core.designsystem.component.RoundIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,12 +73,9 @@ internal fun AssetEntry(onBack: () -> Unit, viewModel: AssetViewModel = hiltView
                 subtitle = h?.let { "${it.asset.name} · ${kindLabel(it.asset.kind)}" },
                 onBack = onBack,
             ) {
-                IconButton(onClick = { sheet = AssetSheetState.EditAsset }) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Editar ativo", tint = LastroColors.Muted)
-                }
-                IconButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir ativo", tint = LastroColors.Expense)
-                }
+                RoundIconButton(Icons.Rounded.Edit, "Editar ativo", { sheet = AssetSheetState.EditAsset }, tint = LastroColors.Muted)
+                Spacer(Modifier.width(8.dp))
+                RoundIconButton(Icons.Rounded.DeleteOutline, "Excluir ativo", { confirmDelete = true }, tint = LastroColors.Expense)
             }
         }
         if (h != null) {

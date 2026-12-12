@@ -1,5 +1,9 @@
 package com.lastro.feature.portfolio
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.lastro.core.designsystem.component.enterAnimation
+import com.lastro.core.designsystem.component.HeroCard
+import com.lastro.core.designsystem.component.RoundIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,34 +87,44 @@ internal fun PortfolioEntry(onOpenAsset: (Long) -> Unit, viewModel: PortfolioVie
 
     LazyColumn(
         Modifier.fillMaxSize().background(LastroColors.Background),
-        contentPadding = PaddingValues(bottom = 120.dp),
+        contentPadding = PaddingValues(bottom = 150.dp),
     ) {
         item {
-            ScreenHeader(title = "Carteira") {
-                IconButton(onClick = { adding = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Novo ativo", tint = LastroColors.Accent)
-                }
+            ScreenHeader(title = "Carteira", subtitle = "Ações, FIIs, Tesouro, renda fixa e cripto") {
+                RoundIconButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "Novo ativo",
+                    tint = LastroColors.OnAccent,
+                    background = LastroColors.Accent,
+                    onClick = { adding = true },
+                )
             }
         }
         if (p != null && p.holdings.isNotEmpty()) {
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
-                    Text("Valor de mercado", style = LastroType.Caption, color = LastroColors.Muted)
-                    MoneyText(p.marketValue, style = LastroType.Hero, color = LastroColors.Ink)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val up = p.result >= 0
-                        MoneyText(p.result, signed = true, color = if (up) LastroColors.Income else LastroColors.Expense)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (LocalHideValues.current) "" else Format.percent(p.resultPct),
-                            style = LastroType.Figure,
-                            color = if (up) LastroColors.Income else LastroColors.Expense,
-                        )
-                        Text("  desde o custo", style = MaterialTheme.typography.bodySmall, color = LastroColors.Muted)
+                    HeroCard(Modifier.fillMaxWidth().enterAnimation(0)) {
+                        Text("VALOR DE MERCADO", style = LastroType.Overline, color = Color.White.copy(alpha = 0.75f))
+                        Spacer(Modifier.height(6.dp))
+                        MoneyText(p.marketValue, style = LastroType.Hero, color = Color.White, animate = true)
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MoneyText(p.result, signed = true, style = LastroType.FigureSmall, color = Color.White)
+                            if (!LocalHideValues.current) {
+                                Text("  ·  " + Format.percent(p.resultPct), style = LastroType.FigureSmall, color = Color.White)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("resultado desde o custo", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
                     }
                     Spacer(Modifier.height(20.dp))
+                    Text("Alocação", style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink)
+                    Spacer(Modifier.height(10.dp))
                     val slices = p.allocation.entries.sortedByDescending { it.value }.map { Slice(it.value.toFloat(), kindColor(it.key)) }
-                    AllocationBar(slices)
+                    AllocationBar(slices, height = 14.dp)
                     Spacer(Modifier.height(12.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         p.allocation.entries.sortedByDescending { it.value }.forEach { (kind, value) ->
@@ -126,7 +140,7 @@ internal fun PortfolioEntry(onOpenAsset: (Long) -> Unit, viewModel: PortfolioVie
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    LastroCard(Modifier.fillMaxWidth()) {
+                    LastroCard(Modifier.fillMaxWidth().enterAnimation(1)) {
                         Row {
                             Stat("Investido", Modifier.weight(1f)) { MoneyText(p.invested) }
                             Stat("Proventos", Modifier.weight(1f)) { MoneyText(p.income, color = LastroColors.Income) }
@@ -140,7 +154,9 @@ internal fun PortfolioEntry(onOpenAsset: (Long) -> Unit, viewModel: PortfolioVie
                     Spacer(Modifier.height(6.dp))
                 }
             }
-            items(p.holdings, key = { it.asset.id }) { h -> HoldingRow(h, p.marketValue) { onOpenAsset(h.asset.id) } }
+            itemsIndexed(p.holdings, key = { _, h -> h.asset.id }) { i, h ->
+                Box(Modifier.enterAnimation(i + 2)) { HoldingRow(h, p.marketValue) { onOpenAsset(h.asset.id) } }
+            }
         } else if (!state.loading) {
             item {
                 EmptyState(
@@ -171,7 +187,7 @@ private fun HoldingRow(h: Holding, total: Long, onClick: () -> Unit) {
         ) {
             Text(
                 h.asset.ticker.take(4).uppercase(),
-                style = LastroType.FigureSmall.copy(fontFamily = LastroFonts.Mono),
+                style = LastroType.FigureSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 color = color,
                 maxLines = 1,
             )

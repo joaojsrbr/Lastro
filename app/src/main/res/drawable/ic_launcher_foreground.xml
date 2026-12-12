@@ -4,10 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- "L" arredondado + ponto: a marca do Lastro. -->
     <path
-        android:fillColor="#F3EFE6"
-        android:pathData="M38,32 h7 v37 h25 v7 h-32 z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,34 a4,4 0 0,1 8,0 v31 h18 a4,4 0 0,1 0,8 h-22 a4,4 0 0,1 -4,-4 z" />
     <path
-        android:fillColor="#D9F26B"
-        android:pathData="M66,44 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.7"
+        android:pathData="M67,46 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
 </vector>
