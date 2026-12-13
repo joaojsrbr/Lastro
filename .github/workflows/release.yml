@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag existente para gerar o release (ex.: v1.2.0)"
+        description: "Versão do release (ex.: v1.0.0). A tag é criada no commit escolhido acima se ainda não existir."
         required: true
 
 permissions:
@@ -26,12 +26,14 @@ jobs:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
 
       - name: Versão a partir da tag
         id: version
         run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag inválida: '$TAG'. Use o formato v1.2.3 ou v1.2.3-beta"
+            exit 1
+          fi
           VERSION="${TAG#v}"
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
@@ -73,6 +75,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           name: Lastro ${{ env.TAG }}
           prerelease: ${{ steps.version.outputs.prerelease }}
           generate_release_notes: true
