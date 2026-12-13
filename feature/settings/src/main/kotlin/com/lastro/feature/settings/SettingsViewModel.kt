@@ -78,6 +78,12 @@ class SettingsViewModel @Inject constructor(
     fun setHideValues(hidden: Boolean) { viewModelScope.launch { settingsRepository.setHideValues(hidden) } }
     fun setThemeMode(mode: ThemeMode) { viewModelScope.launch { settingsRepository.setThemeMode(mode) } }
     fun setAccent(accent: AccentChoice) { viewModelScope.launch { settingsRepository.setAccent(accent) } }
+    fun setBrapiToken(token: String?) {
+        viewModelScope.launch {
+            settingsRepository.setBrapiToken(token)
+            _messages.send(if (token.isNullOrBlank()) "Token removido." else "Token salvo.")
+        }
+    }
 
     suspend fun exportJson(): String = backup.exportJson()
     suspend fun exportCsv(): String = backup.exportCsv()

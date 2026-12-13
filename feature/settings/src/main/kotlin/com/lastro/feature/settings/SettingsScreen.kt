@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -74,6 +75,7 @@ import java.time.LocalDate
 private sealed interface SettingsSheet {
     data class EditAccount(val account: Account?) : SettingsSheet
     data class EditCategory(val category: Category?) : SettingsSheet
+    data object QuoteToken : SettingsSheet
 }
 
 @Composable
@@ -235,6 +237,22 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
             }
         }
 
+        // Cotações
+        item {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader("Cotações", Modifier.padding(horizontal = 20.dp))
+            SettingRow(
+                title = "Fonte das cotações",
+                subtitle = if (state.settings.brapiToken.isNullOrBlank()) {
+                    "Yahoo Finance, grátis e sem cadastro. Toque para adicionar um token da brapi como reserva."
+                } else {
+                    "Yahoo Finance, com a brapi.dev como reserva (token salvo)"
+                },
+                icon = Icons.AutoMirrored.Rounded.ShowChart,
+                onClick = { sheet = SettingsSheet.QuoteToken },
+            )
+        }
+
         // Dados
         item {
             Spacer(Modifier.height(12.dp))
@@ -265,7 +283,7 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Text("Lastro", style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink)
                 Text(
-                    "Seus dados ficam só neste aparelho. Nada é enviado para servidores.",
+                    "Seus dados ficam só neste aparelho. Para buscar cotações, o app envia apenas os códigos dos ativos (ex.: PETR4) ao Yahoo Finance ou à brapi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = LastroColors.Muted,
                 )
@@ -284,6 +302,11 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
             category = s.category,
             onSave = { viewModel.saveCategory(it); sheet = null },
             onDelete = { viewModel.deleteCategory(it); sheet = null },
+            onDismiss = { sheet = null },
+        )
+        SettingsSheet.QuoteToken -> QuoteTokenSheet(
+            current = state.settings.brapiToken,
+            onSave = { viewModel.setBrapiToken(it); sheet = null },
             onDismiss = { sheet = null },
         )
         null -> Unit

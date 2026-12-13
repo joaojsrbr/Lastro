@@ -5,12 +5,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.lastro.core.data.InvestmentRepository
+import com.lastro.core.data.LiveQuote
+import com.lastro.core.data.Quote
+import com.lastro.core.data.QuoteRange
 import com.lastro.core.data.QuoteRepository
 import com.lastro.core.data.isQuotable
 import com.lastro.core.domain.Holding
 import com.lastro.core.domain.ObserveOverviewUseCase
 import com.lastro.core.domain.Portfolio
 import com.lastro.core.model.Asset
+import com.lastro.core.model.AssetKind
 import com.lastro.core.model.Trade
 import com.lastro.core.model.todayEpochDay
 import com.lastro.feature.portfolio.navigation.AssetRoute
@@ -20,19 +24,47 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.roundToLong
+
+/** Uma posição da carteira com a cotação ao vivo (quando houver). */
+data class HoldingUi(
+    val holding: Holding,
+    val quote: LiveQuote?,
+    /** Quanto a posição ganhou/perdeu desde o fechamento anterior, em centavos. */
+    val dayChange: Long?,
+    val dayChangePct: Float?,
+    val failed: Boolean,
+) {
+    val live: Boolean get() = quote != null
+    val asset: Asset get() = holding.asset
+}
+
+enum class PortfolioSort(val label: String) { VALUE("Maior posição"), DAY("Variação do dia"), RESULT("Resultado") }
 
 data class PortfolioUiState(
     val loading: Boolean = true,
     val portfolio: Portfolio? = null,
+    val rows: List<HoldingUi> = emptyList(),
+    val kinds: List<AssetKind> = emptyList(),
+    val filter: AssetKind? = null,
+    val sort: PortfolioSort = PortfolioSort.VALUE,
+    val dayChange: Long? = null,
+    val dayChangePct: Float? = null,
     val refreshing: Boolean = false,
-    /** Resultado da última atualização de cotações, para mostrar uma vez. */
-    val refreshMessage: String? = null,
+    val lastRefreshMillis: Long? = null,
+    val offline: Boolean = false,
+    val failedTickers: List<String> = emptyList(),
+    val hasLiveAssets: Boolean = false,
 )
+
+internal fun holdingUi(h: Holding, quote: LiveQuote?, failed: Boolean): HoldingUi {
+    val perUnit = quote?.dayChangePerUnit
+    val change = if (perUnit != null && h.quantity > 0) (h.quantity * perUnit).roundToLong() else null
+    return HoldingUi(h, quote, change, if (change != null) quote?.dayChangePct else null, failed)
+}
 
 @HiltViewModel
 class PortfolioViewModel @Inject constructor(
@@ -41,55 +73,80 @@ class PortfolioViewModel @Inject constructor(
     private val quotes: QuoteRepository,
 ) : ViewModel() {
 
-    private val refresh = MutableStateFlow(false to (null as String?))
+    private val filter = MutableStateFlow<AssetKind?>(null)
+    private val sort = MutableStateFlow(PortfolioSort.VALUE)
 
-    val state: StateFlow<PortfolioUiState> = combine(observeOverview(), refresh) { o, r ->
-        PortfolioUiState(loading = false, portfolio = o.portfolio, refreshing = r.first, refreshMessage = r.second)
+    val state: StateFlow<PortfolioUiState> = combine(
+        observeOverview(),
+        quotes.liveQuotes,
+        quotes.status,
+        filter,
+        sort,
+    ) { overview, live, status, kindFilter, sortBy ->
+        val p = overview.portfolio
+        val all = p.holdings.map { h -> holdingUi(h, live[h.asset.id], h.asset.id in status.failedAssetIds) }
+        val withChange = all.filter { it.dayChange != null }
+        val dayChange = withChange.takeIf { it.isNotEmpty() }?.sumOf { it.dayChange!! }
+        // Base da variação do dia: valor das mesmas posições no fechamento anterior.
+        val dayBase = withChange.sumOf { it.holding.marketValue - it.dayChange!! }
+        val kinds = p.holdings.map { it.asset.kind }.distinct().sortedBy { it.ordinal }
+        val activeFilter = kindFilter?.takeIf { it in kinds }
+        val rows = all
+            .filter { activeFilter == null || it.asset.kind == activeFilter }
+            .sortedWith(
+                compareBy<HoldingUi> { it.holding.quantity <= 0 }.then(
+                    when (sortBy) {
+                        PortfolioSort.VALUE -> compareByDescending<HoldingUi> { it.holding.marketValue }
+                        PortfolioSort.DAY -> compareByDescending<HoldingUi> { it.dayChangePct ?: Float.NEGATIVE_INFINITY }
+                        PortfolioSort.RESULT -> compareByDescending<HoldingUi> { it.holding.resultPct }
+                    },
+                ),
+            )
+        PortfolioUiState(
+            loading = false,
+            portfolio = p,
+            rows = rows,
+            kinds = kinds,
+            filter = activeFilter,
+            sort = sortBy,
+            dayChange = dayChange,
+            dayChangePct = if (dayChange != null && dayBase > 0) dayChange.toFloat() / dayBase else null,
+            refreshing = status.refreshing,
+            lastRefreshMillis = status.lastRefreshMillis,
+            offline = status.offline,
+            failedTickers = all.filter { it.failed && it.holding.quantity > 0 }.map { it.asset.ticker.uppercase() },
+            hasLiveAssets = p.holdings.any { it.asset.kind.isQuotable },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PortfolioUiState())
 
     init {
-        // Ao abrir a carteira, puxa as cotações do dia sem a pessoa pedir.
-        refreshQuotes(silent = true)
+        viewModelScope.launch { quotes.refresh(force = false) }
     }
 
-    fun refreshQuotes(silent: Boolean = false) {
-        if (refresh.value.first) return
-        viewModelScope.launch {
-            refresh.value = true to null
-            val r = quotes.refreshPortfolio()
-            val message = when {
-                silent && r.failed.isEmpty() -> null
-                r.updated == 0 && r.failed.isEmpty() -> "Nenhum ativo com cotação em bolsa na carteira."
-                r.failed.isEmpty() -> "Cotações atualizadas (${r.updated})."
-                r.updated == 0 -> "Não deu para buscar as cotações. Verifique a internet."
-                else -> "Atualizadas ${r.updated}; sem cotação: ${r.failed.joinToString()}."
-            }
-            refresh.value = false to message
-        }
-    }
+    fun refresh() = viewModelScope.launch { quotes.refresh(force = true) }
 
-    fun consumeMessage() {
-        refresh.value = refresh.value.first to null
-    }
+    fun setFilter(kind: AssetKind?) { filter.value = kind }
+    fun setSort(s: PortfolioSort) { sort.value = s }
+
+    suspend fun lookup(ticker: String, kind: AssetKind): Result<Quote> = quotes.quote(ticker, kind)
 
     fun saveAsset(asset: Asset) = viewModelScope.launch {
-        val id = investments.upsertAsset(asset)
-        // Ativo novo de bolsa: já busca o preço real.
-        if (asset.id == 0L && id > 0 && asset.kind.isQuotable) {
-            quotes.quote(asset.ticker, asset.kind).onSuccess { investments.updatePrice(id, it.priceCents, todayEpochDay()) }
-        }
+        investments.upsertAsset(asset)
+        quotes.refresh(force = false) // busca a cotação do ativo novo
     }
 }
 
 data class AssetUiState(
     val loading: Boolean = true,
     val holding: Holding? = null,
+    val row: HoldingUi? = null,
     val trades: List<Trade> = emptyList(),
     val deleted: Boolean = false,
-    val fetching: Boolean = false,
-    val fetchError: String? = null,
-    /** Variação do dia da última cotação ao vivo. */
-    val changePct: Double? = null,
+    val refreshing: Boolean = false,
+    val range: QuoteRange = QuoteRange.MONTH,
+    /** null = carregando ou indisponível; ver [historyLoading]. */
+    val history: List<Long>? = null,
+    val historyLoading: Boolean = false,
 )
 
 @HiltViewModel
@@ -102,40 +159,57 @@ class AssetViewModel @Inject constructor(
 
     private val assetId = savedStateHandle.toRoute<AssetRoute>().assetId
     private val deleted = MutableStateFlow(false)
-    private val live = MutableStateFlow(LiveQuote())
 
-    private data class LiveQuote(val fetching: Boolean = false, val error: String? = null, val changePct: Double? = null)
+    private data class Chart(val range: QuoteRange = QuoteRange.MONTH, val values: List<Long>? = null, val loading: Boolean = false)
+    private val chart = MutableStateFlow(Chart())
+    private var loadedFor: Pair<String, QuoteRange>? = null
 
-    val state: StateFlow<AssetUiState> = combine(observeOverview(), deleted, live) { o, gone, l ->
+    val state: StateFlow<AssetUiState> = combine(observeOverview(), quotes.liveQuotes, quotes.status, deleted, chart) { o, live, status, gone, c ->
+        val h = o.portfolio.holdings.firstOrNull { it.asset.id == assetId }
         AssetUiState(
             loading = false,
-            holding = o.portfolio.holdings.firstOrNull { it.asset.id == assetId },
+            holding = h,
+            row = h?.let { holdingUi(it, live[assetId], assetId in status.failedAssetIds) },
             trades = o.trades.filter { it.assetId == assetId },
             deleted = gone,
-            fetching = l.fetching,
-            fetchError = l.error,
-            changePct = l.changePct,
+            refreshing = status.refreshing,
+            range = c.range,
+            history = c.values,
+            historyLoading = c.loading,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssetUiState())
 
-    init {
-        fetchLive()
+    /** Carrega o gráfico quando o ativo aparece (ou muda de código). */
+    fun ensureHistory(asset: Asset) {
+        val key = asset.ticker to chart.value.range
+        if (!asset.kind.isQuotable || loadedFor == key) return
+        loadedFor = key
+        loadHistory(asset, chart.value.range)
     }
 
-    /** Busca a cotação real na bolsa e grava como preço de hoje. */
-    fun fetchLive() = viewModelScope.launch {
-        val asset = investments.assets.first().firstOrNull { it.id == assetId } ?: return@launch
-        if (!asset.kind.isQuotable || live.value.fetching) return@launch
-        live.value = live.value.copy(fetching = true, error = null)
-        quotes.quote(asset.ticker, asset.kind)
-            .onSuccess {
-                investments.updatePrice(assetId, it.priceCents, todayEpochDay())
-                live.value = LiveQuote(changePct = it.changePct)
-            }
-            .onFailure { live.value = live.value.copy(fetching = false, error = "Sem cotação ao vivo para ${asset.ticker} agora.") }
+    fun setRange(asset: Asset, range: QuoteRange) {
+        if (range == chart.value.range) return
+        loadedFor = asset.ticker to range
+        loadHistory(asset, range)
     }
 
-    fun saveAsset(asset: Asset) = viewModelScope.launch { investments.upsertAsset(asset) }
+    private fun loadHistory(asset: Asset, range: QuoteRange) = viewModelScope.launch {
+        chart.value = chart.value.copy(range = range, loading = true)
+        val values = quotes.history(asset, range)
+        if (chart.value.range == range) chart.value = Chart(range, values, loading = false)
+    }
+
+    fun refreshQuote() = viewModelScope.launch {
+        quotes.refresh(force = true)
+        state.value.holding?.asset?.let { loadedFor = null; ensureHistory(it) }
+    }
+
+    fun saveAsset(asset: Asset) = viewModelScope.launch {
+        investments.upsertAsset(asset)
+        quotes.refresh(force = true)
+    }
+
+    suspend fun lookup(ticker: String, kind: AssetKind): Result<Quote> = quotes.quote(ticker, kind)
 
     fun updatePrice(price: Long) = viewModelScope.launch { investments.updatePrice(assetId, price, todayEpochDay()) }
 

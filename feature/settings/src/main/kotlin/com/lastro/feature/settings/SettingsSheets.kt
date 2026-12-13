@@ -173,3 +173,22 @@ private fun SwitchLine(label: String, checked: Boolean, onChange: (Boolean) -> U
         LastroSwitch(checked, onChange)
     }
 }
+
+@Composable
+internal fun QuoteTokenSheet(current: String?, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
+    var token by remember { mutableStateOf(current ?: "") }
+    LastroSheet(title = "Cotações", onDismiss = onDismiss) {
+        Text(
+            "As cotações de ações, FIIs, ETFs e cripto vêm do Yahoo Finance, sem cadastro. " +
+                "Se ele falhar, o app pode usar a brapi.dev (B3) como reserva. Para isso, crie uma conta grátis em brapi.dev, " +
+                "copie seu token no painel e cole aqui. O token fica só neste aparelho.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = LastroColors.Muted,
+        )
+        LastroTextField(token, { token = it.trim().take(200) }, "Token da brapi (opcional)")
+        PrimaryButton("Salvar", { onSave(token.ifBlank { null }) }, Modifier.fillMaxWidth())
+        if (!current.isNullOrBlank()) {
+            SecondaryButton("Remover token", { onSave(null) }, Modifier.fillMaxWidth(), color = LastroColors.Expense)
+        }
+    }
+}
