@@ -89,6 +89,8 @@ import com.lastro.feature.settings.navigation.navigateToSettings
 import com.lastro.feature.settings.navigation.settingsScreen
 import com.lastro.feature.transactions.navigation.TransactionEditorRoute
 import com.lastro.feature.transactions.navigation.TransactionsRoute
+import com.lastro.feature.transactions.navigation.navigateToCard
+import com.lastro.feature.transactions.navigation.navigateToPayInvoice
 import com.lastro.feature.transactions.navigation.navigateToTransactionEditor
 import com.lastro.feature.transactions.navigation.navigateToTransactions
 import com.lastro.feature.transactions.navigation.transactionsSection
@@ -213,9 +215,12 @@ fun LastroApp(navController: NavHostController = rememberNavController()) {
                 onOpenReports = { navController.navigateToReports() },
                 onOpenPlanning = { navController.navigateTo(TopLevel.PLANNING) },
                 onOpenPortfolio = { navController.navigateTo(TopLevel.PORTFOLIO) },
+                onOpenCard = { navController.navigateToCard(it) },
+                onOpenBackupSettings = { navController.navigateTo(TopLevel.MORE) },
             )
             transactionsSection(
                 onOpenTransaction = { navController.navigateToTransactionEditor(id = it) },
+                onPayInvoice = { card, amount, note -> navController.navigateToPayInvoice(card, amount, note) },
                 onBack = { navController.popBackStack() },
             )
             planningScreen()

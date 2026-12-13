@@ -28,7 +28,16 @@ data class Account(
     val initialBalance: Long = 0,
     val color: Long,
     val archived: Boolean = false,
-)
+    /** Cartão de crédito: dia do fechamento da fatura (1–31). Compras nesse dia já entram na fatura seguinte. */
+    val closingDay: Int? = null,
+    /** Cartão de crédito: dia do vencimento da fatura (1–31). */
+    val dueDay: Int? = null,
+    /** Cartão de crédito: limite total em centavos (0 = não informado). */
+    val creditLimit: Long = 0,
+) {
+    val isCreditCard: Boolean get() = type == AccountType.CREDIT_CARD
+    val hasInvoiceSetup: Boolean get() = isCreditCard && closingDay != null && dueDay != null
+}
 
 @Serializable
 data class Category(
@@ -50,7 +59,15 @@ data class Transaction(
     val epochDay: Long,
     val note: String = "",
     val recurringId: Long? = null,
-)
+    /** Compra parcelada: todas as parcelas compartilham o mesmo grupo. */
+    val installmentGroupId: String? = null,
+    /** Número desta parcela (1 = primeira). */
+    val installmentNumber: Int? = null,
+    /** Total de parcelas da compra. */
+    val installmentCount: Int? = null,
+) {
+    val isInstallment: Boolean get() = installmentGroupId != null && (installmentCount ?: 0) > 1
+}
 
 @Serializable
 data class Recurring(
@@ -116,12 +133,23 @@ data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accent: AccentChoice = AccentChoice.VIOLET,
     val onboardingDone: Boolean = false,
+    /** Pasta (URI de árvore do SAF) onde o backup automático é gravado. */
+    val autoBackupFolder: String? = null,
+    val autoBackupEnabled: Boolean = false,
+    /** Momento (epoch millis) do último backup bem-sucedido, manual ou automático. */
+    val lastBackupMillis: Long? = null,
+    /** Último backup automático falhou (ex.: pasta removida ou sem permissão). */
+    val autoBackupFailed: Boolean = false,
+    /** Lembrete de backup adiado até este momento (epoch millis). */
+    val backupReminderSnoozedUntil: Long? = null,
+    /** Token da brapi.dev, usado como reserva para cotações da B3. Fica só no aparelho. */
+    val brapiToken: String? = null,
 )
 
 /** Snapshot completo usado em backup/restauração (JSON). */
 @Serializable
 data class Backup(
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAtEpochDay: Long,
     val accounts: List<Account> = emptyList(),
     val categories: List<Category> = emptyList(),

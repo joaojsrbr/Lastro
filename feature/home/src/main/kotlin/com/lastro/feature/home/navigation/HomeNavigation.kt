@@ -18,6 +18,8 @@ fun NavGraphBuilder.homeScreen(
     onOpenReports: () -> Unit,
     onOpenPlanning: () -> Unit,
     onOpenPortfolio: () -> Unit,
+    onOpenCard: (Long) -> Unit,
+    onOpenBackupSettings: () -> Unit,
 ) {
     composable<HomeRoute> {
         HomeEntry(
@@ -26,6 +28,8 @@ fun NavGraphBuilder.homeScreen(
             onOpenReports = onOpenReports,
             onOpenPlanning = onOpenPlanning,
             onOpenPortfolio = onOpenPortfolio,
+            onOpenCard = onOpenCard,
+            onOpenBackupSettings = onOpenBackupSettings,
         )
     }
 }

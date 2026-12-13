@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Savings
@@ -55,6 +56,8 @@ import com.lastro.core.designsystem.component.LastroCard
 import com.lastro.core.designsystem.component.LastroIcons
 import com.lastro.core.designsystem.component.LedgerRow
 import com.lastro.core.designsystem.component.MoneyText
+import com.lastro.core.designsystem.component.PrimaryButton
+import com.lastro.core.designsystem.component.SecondaryButton
 import com.lastro.core.designsystem.component.ProgressLine
 import com.lastro.core.designsystem.component.RoundIconButton
 import com.lastro.core.designsystem.component.SectionHeader
@@ -63,6 +66,7 @@ import com.lastro.core.designsystem.component.Sparkline
 import com.lastro.core.designsystem.component.enterAnimation
 import com.lastro.core.designsystem.theme.LastroColors
 import com.lastro.core.designsystem.theme.LastroType
+import com.lastro.core.domain.InvoiceStatus
 import com.lastro.core.model.AccountType
 import com.lastro.core.model.TransactionType
 import com.lastro.core.model.todayEpochDay
@@ -78,6 +82,8 @@ internal fun HomeEntry(
     onOpenReports: () -> Unit,
     onOpenPlanning: () -> Unit,
     onOpenPortfolio: () -> Unit,
+    onOpenCard: (Long) -> Unit,
+    onOpenBackupSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -89,6 +95,9 @@ internal fun HomeEntry(
         onOpenReports = onOpenReports,
         onOpenPlanning = onOpenPlanning,
         onOpenPortfolio = onOpenPortfolio,
+        onOpenCard = onOpenCard,
+        onOpenBackupSettings = onOpenBackupSettings,
+        onSnoozeBackup = viewModel::snoozeBackupReminder,
     )
 }
 
@@ -115,6 +124,9 @@ internal fun HomeScreen(
     onOpenReports: () -> Unit,
     onOpenPlanning: () -> Unit,
     onOpenPortfolio: () -> Unit,
+    onOpenCard: (Long) -> Unit,
+    onOpenBackupSettings: () -> Unit = {},
+    onSnoozeBackup: () -> Unit = {},
 ) {
     val today = todayEpochDay()
     LazyColumn(
@@ -224,12 +236,29 @@ internal fun HomeScreen(
             ) {
                 itemsIndexed(state.accounts, key = { _, ab -> "acc-${ab.account.id}" }) { i, ab ->
                     val color = Color(ab.account.color)
-                    LastroCard(Modifier.width(170.dp).enterAnimation(i, 0)) {
+                    val isCard = ab.account.type == AccountType.CREDIT_CARD
+                    LastroCard(
+                        Modifier.width(170.dp).enterAnimation(i, 0),
+                        onClick = if (isCard) ({ onOpenCard(ab.account.id) }) else null,
+                    ) {
                         CategoryGlyph(accountIcon(ab.account.type), color, size = 38.dp)
                         Spacer(Modifier.height(14.dp))
                         Text(ab.account.name, style = MaterialTheme.typography.labelMedium, color = LastroColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(2.dp))
-                        MoneyText(ab.balance, color = if (ab.balance < 0) LastroColors.Expense else LastroColors.Ink, animate = true)
+                        val card = ab.card
+                        if (card != null) {
+                            // No cartão, o que importa no dia a dia é a fatura atual.
+                            MoneyText(card.current.total, color = LastroColors.Ink, animate = true)
+                            Text(
+                                "Fatura atual · vence ${Format.shortDate(card.current.dueEpochDay)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LastroColors.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            MoneyText(ab.balance, color = if (ab.balance < 0) LastroColors.Expense else LastroColors.Ink, animate = true)
+                        }
                     }
                 }
                 item(key = "acc-portfolio") {
@@ -278,6 +307,70 @@ internal fun HomeScreen(
                                     )
                                     Text(Format.percent(s.amount.toFloat() / total, signed = false), style = LastroType.FigureSmall, color = LastroColors.Muted)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Lembrete de backup ----------------------------------------
+        state.backupReminder?.let { r ->
+            item(key = "backup") {
+                LastroCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).enterAnimation(4)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CategoryGlyph(Icons.Rounded.CloudOff, if (r.autoFailed) LastroColors.Expense else LastroColors.Warning, size = 36.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (r.autoFailed) "O backup automático falhou" else "Faça um backup dos seus dados",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = LastroColors.Ink,
+                            )
+                            Text(
+                                when {
+                                    r.autoFailed -> "A pasta escolhida não está mais acessível."
+                                    r.daysSinceLast == null -> "Seus dados ficam só neste aparelho. Se ele for perdido, não há como recuperar."
+                                    else -> "O último foi há ${r.daysSinceLast} dias. Com o backup automático, isso fica em dia sozinho."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LastroColors.Muted,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton("Agora não", onSnoozeBackup, Modifier.weight(1f), color = LastroColors.Muted)
+                        PrimaryButton(if (r.autoFailed) "Corrigir" else "Configurar", onOpenBackupSettings, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // ---- Faturas a pagar -------------------------------------------
+        if (state.invoiceAlerts.isNotEmpty()) {
+            item(key = "invoices") {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).enterAnimation(4), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.invoiceAlerts.forEach { alert ->
+                        val overdue = alert.invoice.status == InvoiceStatus.OVERDUE
+                        val tint = if (overdue) LastroColors.Expense else LastroColors.Warning
+                        LastroCard(Modifier.fillMaxWidth(), onClick = { onOpenCard(alert.account.id) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CategoryGlyph(Icons.Rounded.CreditCard, tint, size = 36.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Fatura ${alert.account.name}", style = MaterialTheme.typography.titleSmall, color = LastroColors.Ink)
+                                    Text(
+                                        if (overdue) {
+                                            "Venceu ${Format.dayHeader(alert.invoice.dueEpochDay, today).lowercase(Format.locale)}"
+                                        } else {
+                                            "Vence ${Format.dayHeader(alert.invoice.dueEpochDay, today).lowercase(Format.locale)}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = tint,
+                                    )
+                                }
+                                MoneyText(alert.invoice.remaining, color = LastroColors.Ink)
                             }
                         }
                     }

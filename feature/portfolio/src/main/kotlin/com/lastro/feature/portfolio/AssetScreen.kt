@@ -30,7 +30,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import com.lastro.core.data.QuoteRange
+import com.lastro.core.data.isQuotable
+import com.lastro.core.designsystem.component.Segmented
+import com.lastro.core.designsystem.component.Sparkline
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +68,7 @@ internal fun AssetEntry(onBack: () -> Unit, viewModel: AssetViewModel = hiltView
 
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
     val h = state.holding
+    val now = rememberNow()
 
     LazyColumn(
         Modifier.fillMaxSize().background(LastroColors.Background),
@@ -80,39 +87,42 @@ internal fun AssetEntry(onBack: () -> Unit, viewModel: AssetViewModel = hiltView
         }
         if (h != null) {
             item {
+                LaunchedEffect(h.asset.ticker, h.asset.kind) { viewModel.ensureHistory(h.asset) }
                 Column(Modifier.padding(horizontal = 20.dp)) {
-                    MoneyText(h.marketValue, style = LastroType.Hero, color = LastroColors.Ink)
-                    Row {
-                        MoneyText(h.result, signed = true, color = if (h.result >= 0) LastroColors.Income else LastroColors.Expense)
-                        Text(
-                            "  ${Format.percent(h.resultPct)}",
-                            style = LastroType.Figure,
-                            color = if (h.result >= 0) LastroColors.Income else LastroColors.Expense,
-                        )
-                    }
-                    Spacer(Modifier.height(18.dp))
+                    QuoteCard(
+                        state = state,
+                        now = now,
+                        onRange = { viewModel.setRange(h.asset, it) },
+                        onRefresh = viewModel::refreshQuote,
+                        onManualPrice = { sheet = AssetSheetState.Price },
+                    )
+                    Spacer(Modifier.height(12.dp))
                     LastroCard(Modifier.fillMaxWidth()) {
+                        Text("SUA POSIÇÃO", style = LastroType.Overline, color = LastroColors.Muted)
+                        Spacer(Modifier.height(6.dp))
+                        MoneyText(h.marketValue, style = LastroType.Amount, color = LastroColors.Ink, animate = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MoneyText(h.result, signed = true, style = LastroType.FigureSmall, color = changeColor(h.result))
+                            Text("  ${Format.percent(h.resultPct)} desde a compra", style = LastroType.FigureSmall, color = changeColor(h.result))
+                        }
+                        Spacer(Modifier.height(16.dp))
                         Row {
                             Stat("Quantidade", Modifier.weight(1f)) { Text(Format.quantity(h.quantity), style = LastroType.Figure, color = LastroColors.Ink) }
                             Stat("Preço médio", Modifier.weight(1f)) { MoneyText(h.averagePrice) }
-                            Stat("Cotação", Modifier.weight(1f)) { MoneyText(h.asset.currentPrice) }
+                            Stat("Hoje", Modifier.weight(1f)) {
+                                val d = state.row?.dayChange
+                                if (d != null) MoneyText(d, signed = true, color = changeColor(d))
+                                else Text("—", style = LastroType.Figure, color = LastroColors.Faint)
+                            }
                         }
                         Spacer(Modifier.height(14.dp))
                         Row {
                             Stat("Investido", Modifier.weight(1f)) { MoneyText(h.invested) }
                             Stat("Proventos", Modifier.weight(1f)) { MoneyText(h.income, color = LastroColors.Income) }
-                            Stat("Realizado", Modifier.weight(1f)) { MoneyText(h.realized, signed = true) }
+                            Stat("Realizado", Modifier.weight(1f)) { MoneyText(h.realized, signed = true, color = changeColor(h.realized)) }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            h.asset.priceUpdatedEpochDay?.let { "Cotação atualizada em ${Format.shortDate(it)}" } ?: "Cotação ainda não atualizada",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LastroColors.Faint,
-                        )
                     }
                     Spacer(Modifier.height(14.dp))
-                    SecondaryButton("Atualizar cotação", { sheet = AssetSheetState.Price }, Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PrimaryButton("Comprar", { sheet = AssetSheetState.EditTrade(null, TradeSide.BUY) }, Modifier.weight(1f))
                         SecondaryButton("Vender", { sheet = AssetSheetState.EditTrade(null, TradeSide.SELL) }, Modifier.weight(1f))
@@ -146,7 +156,12 @@ internal fun AssetEntry(onBack: () -> Unit, viewModel: AssetViewModel = hiltView
 
     when (val s = sheet) {
         AssetSheetState.EditAsset -> if (h != null) {
-            AssetSheet(asset = h.asset, onSave = { viewModel.saveAsset(it); sheet = null }, onDismiss = { sheet = null })
+            AssetSheet(
+                asset = h.asset,
+                onSave = { viewModel.saveAsset(it); sheet = null },
+                onDismiss = { sheet = null },
+                lookup = viewModel::lookup,
+            )
         }
         AssetSheetState.Price -> if (h != null) {
             PriceSheet(current = h.asset.currentPrice, onSave = { viewModel.updatePrice(it); sheet = null }, onDismiss = { sheet = null })
@@ -171,4 +186,83 @@ internal fun AssetEntry(onBack: () -> Unit, viewModel: AssetViewModel = hiltView
             onDismiss = { confirmDelete = false },
         )
     }
+}
+
+@Composable
+private fun QuoteCard(
+    state: AssetUiState,
+    now: Long,
+    onRange: (QuoteRange) -> Unit,
+    onRefresh: () -> Unit,
+    onManualPrice: () -> Unit,
+) {
+    val h = state.holding ?: return
+    val asset = h.asset
+    val live = asset.kind.isQuotable
+    val quote = state.row?.quote
+    LastroCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("COTAÇÃO", style = LastroType.Overline, color = LastroColors.Muted, modifier = Modifier.weight(1f))
+            if (quote != null) {
+                LiveDot(LastroColors.Income, pulsing = !state.refreshing)
+                Spacer(Modifier.width(4.dp))
+                Text(quote.symbol, style = LastroType.Overline, color = LastroColors.Muted)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MoneyText(asset.currentPrice, style = LastroType.Hero, color = LastroColors.Ink, animate = true, reveal = true)
+            Spacer(Modifier.width(10.dp))
+            if (quote?.dayChangePct != null) ChangeBadge(quote.dayChangePct, quote.dayChangePerUnit)
+        }
+        if (live) {
+            Spacer(Modifier.height(14.dp))
+            val values = state.history
+            val up = values == null || values.size < 2 || values.last() >= values.first()
+            Box(Modifier.fillMaxWidth().height(130.dp), contentAlignment = Alignment.Center) {
+                when {
+                    values != null && values.size >= 2 -> Sparkline(values, if (up) LastroColors.Income else LastroColors.Expense, Modifier.fillMaxSize())
+                    state.historyLoading -> Text("Carregando gráfico…", style = MaterialTheme.typography.bodySmall, color = LastroColors.Faint)
+                    else -> Text("Gráfico indisponível agora", style = MaterialTheme.typography.bodySmall, color = LastroColors.Faint)
+                }
+            }
+            if (values != null && values.size >= 2) {
+                val change = values.last() - values.first()
+                Text(
+                    "${Format.percent(change.toFloat() / values.first().coerceAtLeast(1))} em ${rangeLabel(state.range)}",
+                    style = LastroType.FigureSmall,
+                    color = changeColor(change),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Segmented(QuoteRange.entries.map { it.label }, state.range.ordinal, { onRange(QuoteRange.entries[it]) })
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    state.refreshing -> "Atualizando…"
+                    state.row?.failed == true -> "Não achamos cotação para este código. Use o preço manual."
+                    quote != null -> "${quote.source} · atualizado ${relativeTime(quote.fetchedAtMillis, now)}"
+                    asset.priceUpdatedEpochDay != null -> "Preço informado em ${Format.shortDate(asset.priceUpdatedEpochDay!!)}"
+                    else -> "Preço ainda não atualizado"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.row?.failed == true) LastroColors.Warning else LastroColors.Faint,
+                modifier = Modifier.weight(1f),
+            )
+            if (live) {
+                RefreshButton(state.refreshing, onRefresh)
+                Spacer(Modifier.width(8.dp))
+            }
+            RoundIconButton(Icons.Rounded.Edit, "Informar preço à mão", onManualPrice, tint = LastroColors.Muted)
+        }
+    }
+}
+
+private fun rangeLabel(r: QuoteRange) = when (r) {
+    QuoteRange.MONTH -> "1 mês"
+    QuoteRange.SEMESTER -> "6 meses"
+    QuoteRange.YEAR -> "1 ano"
+    QuoteRange.FIVE_YEARS -> "5 anos"
 }

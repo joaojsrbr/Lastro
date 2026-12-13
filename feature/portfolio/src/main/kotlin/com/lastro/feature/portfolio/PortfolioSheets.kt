@@ -1,15 +1,26 @@
 package com.lastro.feature.portfolio
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.lastro.core.data.Quote
+import com.lastro.core.data.isQuotable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.input.KeyboardType
 import com.lastro.core.designsystem.Format
 import com.lastro.core.designsystem.component.ChoiceGroup
@@ -28,18 +39,57 @@ import com.lastro.core.model.TradeSide
 import com.lastro.core.model.todayEpochDay
 
 @Composable
-internal fun AssetSheet(asset: Asset?, onSave: (Asset) -> Unit, onDismiss: () -> Unit) {
+internal fun AssetSheet(
+    asset: Asset?,
+    onSave: (Asset) -> Unit,
+    onDismiss: () -> Unit,
+    lookup: suspend (String, AssetKind) -> Result<Quote>,
+) {
     var ticker by remember { mutableStateOf(asset?.ticker ?: "") }
     var name by remember { mutableStateOf(asset?.name ?: "") }
     var kind by remember { mutableStateOf(asset?.kind ?: AssetKind.STOCK) }
     var price by remember { mutableLongStateOf(asset?.currentPrice ?: 0L) }
+    var found by remember { mutableStateOf<Result<Quote>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    val live = kind.isQuotable
+
+    // Consulta o código enquanto a pessoa digita (com uma pequena pausa).
+    LaunchedEffect(ticker, kind) {
+        found = null
+        searching = false
+        if (!live || ticker.trim().length < 2) return@LaunchedEffect
+        delay(650)
+        searching = true
+        val r = lookup(ticker.trim(), kind)
+        searching = false
+        found = r
+        r.getOrNull()?.let { q ->
+            price = q.priceCents
+            if (asset == null && name.isBlank()) name = q.name.take(60)
+        }
+    }
 
     LastroSheet(title = if (asset == null) "Novo ativo" else "Editar ativo", onDismiss = onDismiss) {
         FieldLabel("Tipo")
         ChoiceGroup(AssetKind.entries.toList(), kind, { kindLabel(it) }, { kind = it })
-        LastroTextField(ticker, { ticker = it.take(16).uppercase() }, "Código (ex.: PETR4, MXRF11, Tesouro IPCA+ 2035)")
+        LastroTextField(
+            ticker,
+            { ticker = it.take(20).uppercase() },
+            when (kind) {
+                AssetKind.CRYPTO -> "Código (ex.: BTC, ETH, SOL)"
+                AssetKind.REIT -> "Código (ex.: MXRF11, HGLG11)"
+                AssetKind.ETF -> "Código (ex.: BOVA11, IVVB11)"
+                AssetKind.STOCK -> "Código (ex.: PETR4, ITUB4, AAPL)"
+                AssetKind.TREASURY -> "Título (ex.: Tesouro IPCA+ 2035)"
+                AssetKind.FIXED_INCOME -> "Nome (ex.: CDB Banco X 110% CDI)"
+                AssetKind.OTHER -> "Nome ou código"
+            },
+        )
+        if (live) LookupStatus(searching, found)
         LastroTextField(name, { name = it.take(60) }, "Nome (opcional)")
-        MoneyField(price, { price = it }, "Preço atual por unidade")
+        if (!live || found?.isSuccess != true) {
+            MoneyField(price, { price = it }, if (live) "Preço atual (se não houver cotação)" else "Preço atual por unidade")
+        }
         PrimaryButton(
             "Salvar",
             onClick = {
@@ -57,6 +107,26 @@ internal fun AssetSheet(asset: Asset?, onSave: (Asset) -> Unit, onDismiss: () ->
             enabled = ticker.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun LookupStatus(searching: Boolean, found: Result<Quote>?) {
+    val q = found?.getOrNull()
+    val (text, color) = when {
+        searching -> "Buscando cotação…" to LastroColors.Muted
+        q != null -> {
+            val change = q.changePct?.let { "  " + Format.percent(it.toFloat()) } ?: ""
+            "✓ ${q.name} · ${Format.money(q.priceCents)}$change" to LastroColors.Income
+        }
+        found != null -> "Não achamos cotação para este código agora. Confira o código ou informe o preço à mão." to LastroColors.Warning
+        else -> "A cotação é buscada automaticamente na internet." to LastroColors.Faint
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 

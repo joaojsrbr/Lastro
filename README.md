@@ -8,11 +8,12 @@ Finanças pessoais para Android, offline e privado: gastos, receitas, contas, or
 |---|---|
 | **Início** | Patrimônio (contas + carteira) com sparkline de 12 meses, saldo por conta, entrou/saiu no mês, rosca "para onde foi", alertas de orçamento, próximas recorrências e lançamentos recentes. Modo discreto (olho) esconde todos os valores. |
 | **Extrato** | Navegação por mês, busca em todos os meses (descrição, categoria, conta), filtros por tipo e lista agrupada por dia com total diário. |
-| **Lançamento** | Editor de tela cheia com teclado numérico próprio (estilo app de banco), gasto/receita/transferência, conta de origem e destino, categoria, data e descrição, além de repetição semanal, mensal ou anual. |
+| **Lançamento** | Editor de tela cheia com teclado numérico próprio (estilo app de banco), gasto/receita/transferência, conta de origem e destino, categoria, data e descrição, além de repetição semanal, mensal ou anual. No cartão de crédito, compra parcelada em até 48x. |
+| **Cartão de crédito** | Dia de fechamento e de vencimento, limite, faturas mês a mês (aberta, fechada, vencida, paga e futuras com parcelas), "pagar fatura" e aviso na tela inicial quando a fatura está para vencer. |
 | **Planos** | Orçamento mensal por categoria com ritmo de gasto × dias do mês; metas com anel de progresso, prazo e valor mensal necessário; recorrências que são lançadas sozinhas na data, com custo fixo mensal estimado. |
 | **Carteira** | Ações, FIIs, ETFs, Tesouro, renda fixa e cripto. Compras, vendas e proventos, preço médio ponderado, resultado realizado e não realizado, alocação por classe e cotação manual. |
 | **Relatórios** | Entradas × saídas em 6 meses, taxa de poupança, despesas por categoria com variação mensal, patrimônio em 12 meses e maiores gastos. |
-| **Mais** | Contas (corrente, poupança, cartão, dinheiro, corretora; arquivar), categorias com ícone e cor, bloqueio por biometria/PIN, backup e restauração em JSON, exportação CSV (pt-BR, abre no Excel). |
+| **Mais** | Contas (corrente, poupança, cartão, dinheiro, corretora; arquivar), categorias com ícone e cor, bloqueio por biometria/PIN, backup automático diário numa pasta escolhida (mantém 7 cópias), backup e restauração em JSON com confirmação, exportação CSV (pt-BR, abre no Excel). |
 
 ## Arquitetura
 
@@ -38,6 +39,7 @@ app                MainActivity, navegação (type-safe), barra inferior, bloque
 - **Providers:** o modo discreto é distribuído via `CompositionLocal` (`LocalHideValues`).
 - **Dinheiro:** sempre `Long` em centavos. Datas em `epochDay`.
 - **Features não dependem umas das outras.** Quem liga as rotas é o `:app`.
+- **Banco versionado:** cada versão do schema fica em `core/database/schemas` e toda mudança ganha uma migração em `LastroDatabase` (`autoMigrations`). O `MigrationTest` recria o banco de cada versão publicada e confere que nada se perde. O CI falha se o schema mudar sem ser commitado.
 
 ## Build
 
@@ -45,9 +47,9 @@ Requer JDK 17 e Android SDK 35.
 
 ```bash
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug
-./gradlew :core:domain:testDebugUnitTest
+./gradlew :core:domain:testDebugUnitTest :core:database:testDebugUnitTest
 ```
 
 Pelo GitHub, todo push na `main` roda o workflow `.github/workflows/android.yml`, que gera o APK e o publica como artefato. Uma tag `v1.0.0` cria uma Release com o APK anexado.
 
-> O release é assinado com a chave de debug para facilitar a instalação. Antes de publicar na Play Store, configure uma keystore própria.
+> O release é assinado com uma chave fixa guardada nos segredos `LASTRO_KEYSTORE_BASE64` (keystore PKCS12 em base64, alias `lastro`) e `LASTRO_KEYSTORE_PASSWORD`. Assim toda versão instala por cima da anterior. Sem os segredos, o build cai na chave de debug, que muda a cada execução.

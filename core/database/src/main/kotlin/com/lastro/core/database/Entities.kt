@@ -1,5 +1,6 @@
 package com.lastro.core.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -26,6 +27,10 @@ data class AccountEntity(
     val initialBalance: Long,
     val color: Long,
     val archived: Boolean,
+    // Versão 2: fatura do cartão de crédito.
+    val closingDay: Int? = null,
+    val dueDay: Int? = null,
+    @ColumnInfo(defaultValue = "0") val creditLimit: Long = 0,
 )
 
 @Entity(tableName = "categories")
@@ -39,7 +44,7 @@ data class CategoryEntity(
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("accountId"), Index("categoryId"), Index("epochDay")],
+    indices = [Index("accountId"), Index("categoryId"), Index("epochDay"), Index("installmentGroupId")],
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -51,6 +56,10 @@ data class TransactionEntity(
     val epochDay: Long,
     val note: String,
     val recurringId: Long?,
+    // Versão 2: compras parceladas.
+    val installmentGroupId: String? = null,
+    val installmentNumber: Int? = null,
+    val installmentCount: Int? = null,
 )
 
 @Entity(tableName = "recurring")
@@ -107,16 +116,22 @@ data class TradeEntity(
 
 // ---- Mapeamento entidade <-> modelo -------------------------------------
 
-fun AccountEntity.asModel() = Account(id, name, type, initialBalance, color, archived)
-fun Account.asEntity() = AccountEntity(id, name, type, initialBalance, color, archived)
+fun AccountEntity.asModel() =
+    Account(id, name, type, initialBalance, color, archived, closingDay, dueDay, creditLimit)
+fun Account.asEntity() =
+    AccountEntity(id, name, type, initialBalance, color, archived, closingDay, dueDay, creditLimit)
 
 fun CategoryEntity.asModel() = Category(id, name, kind, icon, color)
 fun Category.asEntity() = CategoryEntity(id, name, kind, icon, color)
 
-fun TransactionEntity.asModel() =
-    Transaction(id, type, amount, accountId, toAccountId, categoryId, epochDay, note, recurringId)
-fun Transaction.asEntity() =
-    TransactionEntity(id, type, amount, accountId, toAccountId, categoryId, epochDay, note, recurringId)
+fun TransactionEntity.asModel() = Transaction(
+    id, type, amount, accountId, toAccountId, categoryId, epochDay, note, recurringId,
+    installmentGroupId, installmentNumber, installmentCount,
+)
+fun Transaction.asEntity() = TransactionEntity(
+    id, type, amount, accountId, toAccountId, categoryId, epochDay, note, recurringId,
+    installmentGroupId, installmentNumber, installmentCount,
+)
 
 fun RecurringEntity.asModel() =
     Recurring(id, name, type, amount, accountId, toAccountId, categoryId, frequency, nextEpochDay, active)

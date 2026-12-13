@@ -70,6 +70,11 @@ internal class OfflineFinanceRepository @Inject constructor(
 
     override suspend fun deleteTransaction(id: Long) = transactionDao.delete(id)
 
+    override suspend fun insertTransactions(transactions: List<Transaction>) =
+        transactionDao.upsertAll(transactions.map { it.asEntity() })
+
+    override suspend fun deleteInstallmentGroup(groupId: String) = transactionDao.deleteInstallmentGroup(groupId)
+
     override suspend fun upsertRecurring(recurring: Recurring): Long = recurringDao.upsert(recurring.asEntity())
 
     override suspend fun deleteRecurring(id: Long) = recurringDao.delete(id)
