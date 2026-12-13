@@ -75,6 +75,12 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Upsert
+    suspend fun upsertAll(items: List<TransactionEntity>)
+
+    @Query("DELETE FROM transactions WHERE installmentGroupId = :groupId")
+    suspend fun deleteInstallmentGroup(groupId: String)
+
     @Query("DELETE FROM transactions WHERE accountId = :accountId OR toAccountId = :accountId")
     suspend fun deleteByAccount(accountId: Long)
 

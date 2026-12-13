@@ -23,11 +23,30 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Testes de domínio
-        run: ./gradlew :core:domain:testDebugUnitTest --stacktrace
+      - name: Testes (domínio, migrações do banco e dados)
+        run: ./gradlew :core:domain:testDebugUnitTest :core:database:testDebugUnitTest --stacktrace
+
+      - name: Resumo dos testes
+        if: always()
+        run: |
+          for f in $(find . -path '*/test-results/testDebugUnitTest/*.xml'); do
+            suite=$(grep -o 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" | head -1)
+            echo "- $suite" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Testes::$suite"
+          done
 
       - name: Gerar APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Schema do banco commitado
+        # Cada versão do banco precisa do seu schema em core/database/schemas,
+        # senão a próxima migração não tem como ser gerada nem testada.
+        run: |
+          if [ -n "$(git status --porcelain core/database/schemas)" ]; then
+            echo "::error::Schema do banco mudou e não foi commitado. Rode o build e commite core/database/schemas."
+            git status --porcelain core/database/schemas
+            exit 1
+          fi
 
       - name: Publicar APK como artefato
         uses: actions/upload-artifact@v4
@@ -36,3 +55,11 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/debug/*.apk
+
+      - name: Publicar schema do banco
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schemas
+          path: core/database/schemas
+          if-no-files-found: ignore

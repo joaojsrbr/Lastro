@@ -27,6 +27,12 @@ interface FinanceRepository {
     suspend fun upsertTransaction(transaction: Transaction): Long
     suspend fun deleteTransaction(id: Long)
 
+    /** Grava vários lançamentos de uma vez (ex.: todas as parcelas de uma compra). */
+    suspend fun insertTransactions(transactions: List<Transaction>)
+
+    /** Apaga todas as parcelas de uma compra parcelada. */
+    suspend fun deleteInstallmentGroup(groupId: String)
+
     suspend fun upsertRecurring(recurring: Recurring): Long
     suspend fun deleteRecurring(id: Long)
 

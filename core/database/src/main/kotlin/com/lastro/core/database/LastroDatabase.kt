@@ -1,5 +1,6 @@
 package com.lastro.core.database
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 
@@ -14,8 +15,13 @@ import androidx.room.RoomDatabase
         AssetEntity::class,
         TradeEntity::class,
     ],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
+    // Toda mudança de schema sobe a versão e ganha uma migração aqui.
+    // Os schemas ficam em core/database/schemas e precisam ser commitados.
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), // cartão: fechamento, vencimento, limite; parcelas
+    ],
 )
 abstract class LastroDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao

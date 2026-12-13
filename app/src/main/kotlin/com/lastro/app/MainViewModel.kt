@@ -3,6 +3,7 @@ package com.lastro.app
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lastro.core.data.AutoBackupManager
 import com.lastro.core.data.SettingsRepository
 import com.lastro.core.domain.StartupUseCase
 import com.lastro.core.model.AccentChoice
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ sealed interface MainUiState {
 class MainViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val startup: StartupUseCase,
+    private val autoBackup: AutoBackupManager,
 ) : ViewModel() {
 
     val uiState: StateFlow<MainUiState> = settings.settings
@@ -61,7 +64,14 @@ class MainViewModel @Inject constructor(
             _unlocked.value = false
         }
         // Dados padrão + recorrências que venceram enquanto o app estava fechado.
-        viewModelScope.launch { startupMutex.withLock { startup(todayEpochDay()) } }
+        viewModelScope.launch {
+            startupMutex.withLock { startup(todayEpochDay()) }
+            // Garante o agendamento diário e cobre o caso de o sistema ter adiado o trabalho.
+            val prefs = settings.settings.first()
+            val enabled = prefs.autoBackupEnabled && prefs.autoBackupFolder != null
+            autoBackup.schedule(enabled)
+            if (enabled) autoBackup.runIfDue()
+        }
     }
 
     private companion object {

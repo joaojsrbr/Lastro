@@ -30,7 +30,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
@@ -89,8 +93,10 @@ internal fun TransactionEditorEntry(
         onDate = viewModel::setDate,
         onNote = viewModel::setNote,
         onRepeat = viewModel::setRepeat,
+        onInstallments = viewModel::setInstallments,
         onSave = viewModel::save,
         onDelete = viewModel::delete,
+        onDeleteAllInstallments = viewModel::deleteAllInstallments,
     )
 }
 
@@ -109,8 +115,10 @@ internal fun TransactionEditorScreen(
     onDate: (Long) -> Unit,
     onNote: (String) -> Unit,
     onRepeat: (Frequency?) -> Unit,
+    onInstallments: (Int) -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
+    onDeleteAllInstallments: () -> Unit,
 ) {
     var pickDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -248,7 +256,24 @@ internal fun TransactionEditorScreen(
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
 
-            if (state.isNew) {
+            if (state.canSplit) {
+                Label("Parcelas")
+                InstallmentPicker(
+                    count = state.installments,
+                    totalCents = state.cents,
+                    onChange = onInstallments,
+                )
+            }
+            if (state.isInstallment) {
+                Text(
+                    "Parcela ${state.installmentNumber} de ${state.installmentCount}. As alterações valem só para esta parcela.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LastroColors.Muted,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+
+            if (state.isNew && !(state.canSplit && state.installments > 1)) {
                 Label("Repetir")
                 PillRow {
                     Pill("Não", selected = state.repeat == null, onClick = { onRepeat(null) })
@@ -264,7 +289,11 @@ internal fun TransactionEditorScreen(
             AmountKeypad(onDigits = onDigits, onBackspace = onBackspace)
             Spacer(Modifier.height(10.dp))
             PrimaryButton(
-                text = if (state.isNew) "Registrar" else "Salvar alterações",
+                text = when {
+                    !state.isNew -> "Salvar alterações"
+                    state.canSplit && state.installments > 1 -> "Registrar em ${state.installments}x"
+                    else -> "Registrar"
+                },
                 onClick = onSave,
                 enabled = state.canSave,
                 modifier = Modifier.fillMaxWidth(),
@@ -275,7 +304,31 @@ internal fun TransactionEditorScreen(
     if (pickDate) {
         LastroDatePickerDialog(epochDay = state.epochDay, onPick = { onDate(it); pickDate = false }, onDismiss = { pickDate = false })
     }
-    if (confirmDelete) {
+    if (confirmDelete && state.isInstallment) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = LastroColors.Surface,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Excluir compra parcelada?", style = MaterialTheme.typography.titleLarge, color = LastroColors.Ink) },
+            text = {
+                Text(
+                    "Esta é a parcela ${state.installmentNumber} de ${state.installmentCount}. Você pode apagar só ela ou a compra inteira.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LastroColors.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDeleteAllInstallments() }) {
+                    Text("Todas as parcelas", color = LastroColors.Expense)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text("Só esta", color = LastroColors.Expense)
+                }
+            },
+        )
+    } else if (confirmDelete) {
         ConfirmDialog(
             title = "Excluir lançamento?",
             text = "Essa ação não pode ser desfeita.",
@@ -283,6 +336,37 @@ internal fun TransactionEditorScreen(
             onConfirm = { confirmDelete = false; onDelete() },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+/** Seletor de parcelas: − 3x + e o valor de cada parcela. */
+@Composable
+private fun InstallmentPicker(count: Int, totalCents: Long, onChange: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundIconButton(Icons.Rounded.Remove, "Menos parcelas", { onChange(count - 1) }, tint = if (count > 1) LastroColors.Ink else LastroColors.Faint)
+        Text(
+            if (count == 1) "À vista" else "${count}x",
+            style = MaterialTheme.typography.titleMedium,
+            color = LastroColors.Ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(80.dp),
+        )
+        RoundIconButton(Icons.Rounded.Add, "Mais parcelas", { onChange(count + 1) })
+        Spacer(Modifier.width(12.dp))
+        if (count > 1 && totalCents > 0) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text("cada parcela", style = MaterialTheme.typography.labelSmall, color = LastroColors.Muted)
+                MoneyText(totalCents / count, style = LastroType.FigureSmall, color = LastroColors.Ink)
+            }
+        }
+    }
+    PillRow {
+        listOf(2, 3, 6, 10, 12).forEach { n ->
+            Pill("${n}x", selected = count == n, onClick = { onChange(if (count == n) 1 else n) })
+        }
     }
 }
 

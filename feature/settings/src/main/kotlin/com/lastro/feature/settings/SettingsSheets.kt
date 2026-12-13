@@ -31,6 +31,8 @@ import com.lastro.core.model.Account
 import com.lastro.core.model.AccountType
 import com.lastro.core.model.Category
 import com.lastro.core.model.CategoryKind
+import com.lastro.core.ui.CardSetupFields
+import com.lastro.core.ui.parseDay
 
 internal fun accountTypeLabel(type: AccountType) = when (type) {
     AccountType.CHECKING -> "Conta corrente"
@@ -61,14 +63,25 @@ internal fun AccountSheet(
     var negative by remember { mutableStateOf((account?.initialBalance ?: 0L) < 0) }
     var color by remember { mutableLongStateOf(account?.color ?: LastroColors.Palette[3]) }
     var archived by remember { mutableStateOf(account?.archived ?: false) }
+    var closing by remember { mutableStateOf(account?.closingDay?.toString() ?: "") }
+    var due by remember { mutableStateOf(account?.dueDay?.toString() ?: "") }
+    var limit by remember { mutableLongStateOf(account?.creditLimit ?: 0L) }
     var confirm by remember { mutableStateOf(false) }
+    val isCard = type == AccountType.CREDIT_CARD
+    // Dias vazios são aceitos (configura depois); preenchidos precisam ser válidos.
+    val cardValid = !isCard || ((closing.isEmpty() || parseDay(closing) != null) && (due.isEmpty() || parseDay(due) != null))
 
     LastroSheet(title = if (account == null) "Nova conta" else "Editar conta", onDismiss = onDismiss) {
         LastroTextField(name, { name = it.take(32) }, "Nome (ex.: Nubank, Carteira)")
         FieldLabel("Tipo")
         ChoiceGroup(AccountType.entries.toList(), type, { accountTypeLabel(it) }, { type = it })
-        MoneyField(initial, { initial = it }, "Saldo inicial")
-        SwitchLine("Saldo inicial negativo (dívida/fatura)", negative) { negative = it }
+        MoneyField(initial, { initial = it }, if (isCard) "Fatura em aberto antes do app" else "Saldo inicial")
+        if (isCard) {
+            FieldLabel("Fatura")
+            CardSetupFields(closing, { closing = it }, due, { due = it }, limit, { limit = it })
+        } else {
+            SwitchLine("Saldo inicial negativo (dívida/fatura)", negative) { negative = it }
+        }
         FieldLabel("Cor")
         ColorPicker(color, { color = it })
         if (account != null) SwitchLine("Arquivar (esconde do dia a dia)", archived) { archived = it }
@@ -80,13 +93,17 @@ internal fun AccountSheet(
                         id = account?.id ?: 0,
                         name = name.trim(),
                         type = type,
-                        initialBalance = if (negative) -initial else initial,
+                        // No cartão, o valor informado é sempre dívida.
+                        initialBalance = if (negative || isCard) -initial else initial,
                         color = color,
                         archived = archived,
+                        closingDay = if (isCard) parseDay(closing) else null,
+                        dueDay = if (isCard) parseDay(due) else null,
+                        creditLimit = if (isCard) limit else 0L,
                     ),
                 )
             },
-            enabled = name.isNotBlank(),
+            enabled = name.isNotBlank() && cardValid,
             modifier = Modifier.fillMaxWidth(),
         )
         if (account != null) {

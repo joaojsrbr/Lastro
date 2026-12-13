@@ -18,7 +18,18 @@ import com.lastro.core.model.todayEpochDay
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
+/** Resumo de um arquivo de backup, mostrado antes de restaurar. */
+data class BackupPreview(
+    val exportedAtEpochDay: Long,
+    val accounts: Int,
+    val transactions: Int,
+    val assets: Int,
+)
+
 interface BackupRepository {
+    /** Lê o arquivo sem alterar nada. Lança exceção se não for um backup do Lastro. */
+    fun preview(json: String): BackupPreview
+
     /** JSON completo com todos os dados. */
     suspend fun exportJson(): String
 
@@ -62,6 +73,11 @@ internal class LocalBackupRepository @Inject constructor(
         return json.encodeToString(Backup.serializer(), backup)
     }
 
+    override fun preview(json: String): BackupPreview {
+        val b = this.json.decodeFromString(Backup.serializer(), json)
+        return BackupPreview(b.exportedAtEpochDay, b.accounts.size, b.transactions.size, b.assets.size)
+    }
+
     override suspend fun importJson(json: String) {
         val backup = this.json.decodeFromString(Backup.serializer(), json)
         transactor.run {
@@ -82,7 +98,7 @@ internal class LocalBackupRepository @Inject constructor(
     override suspend fun exportCsv(): String {
         val accounts = accountDao.getAll().associate { it.id to it.name }
         val categories = categoryDao.getAll().associate { it.id to it.name }
-        val sb = StringBuilder("data;tipo;valor;conta;conta_destino;categoria;descricao\n")
+        val sb = StringBuilder("data;tipo;valor;conta;conta_destino;categoria;descricao;parcela\n")
         for (t in transactionDao.getAll()) {
             val type = when (t.type) {
                 TransactionType.EXPENSE -> "despesa"
@@ -96,7 +112,8 @@ internal class LocalBackupRepository @Inject constructor(
                 .append(csv(accounts[t.accountId])).append(';')
                 .append(csv(t.toAccountId?.let { accounts[it] })).append(';')
                 .append(csv(t.categoryId?.let { categories[it] })).append(';')
-                .append(csv(t.note)).append('\n')
+                .append(csv(t.note)).append(';')
+                .append(if ((t.installmentCount ?: 0) > 1) "${t.installmentNumber}/${t.installmentCount}" else "").append('\n')
         }
         return sb.toString()
     }

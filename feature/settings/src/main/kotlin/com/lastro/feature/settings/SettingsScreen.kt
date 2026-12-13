@@ -2,6 +2,17 @@ package com.lastro.feature.settings
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import com.lastro.core.data.AutoBackupManager
+import com.lastro.core.designsystem.Format
+import com.lastro.core.designsystem.component.ConfirmDialog
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Folder
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,6 +91,7 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
     val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val ok = writeText(context, uri, viewModel.exportJson())
+            if (ok) viewModel.onManualBackupSaved()
             viewModel.notify(if (ok) "Backup salvo." else "Não foi possível salvar o arquivo.")
         }
     }
@@ -92,8 +104,11 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
     val importJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val text = readText(context, uri)
-            if (text != null) viewModel.importJson(text) else viewModel.notify("Não foi possível ler o arquivo.")
+            if (text != null) viewModel.startRestore(text) else viewModel.notify("Não foi possível ler o arquivo.")
         }
+    }
+    val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.chooseBackupFolder(uri)
     }
 
     val biometricAvailable = remember {
@@ -184,6 +199,42 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
             )
         }
 
+        // Backup automático
+        item {
+            val s = state.settings
+            Spacer(Modifier.height(12.dp))
+            SectionHeader("Backup", Modifier.padding(horizontal = 20.dp))
+            SettingRow(
+                title = "Backup automático diário",
+                subtitle = when {
+                    s.autoBackupFolder == null -> "Escolha uma pasta (pode ser do Google Drive) para guardar uma cópia todo dia"
+                    s.autoBackupFailed -> "A última tentativa falhou. Escolha a pasta de novo."
+                    s.autoBackupEnabled -> "Ligado · último backup ${lastBackupLabel(s.lastBackupMillis)}"
+                    else -> "Desligado · último backup ${lastBackupLabel(s.lastBackupMillis)}"
+                },
+                icon = Icons.Rounded.CloudSync,
+                trailing = {
+                    LastroSwitch(checked = s.autoBackupEnabled && s.autoBackupFolder != null, onCheckedChange = { on ->
+                        if (on && s.autoBackupFolder == null) pickBackupFolder.launch(null) else viewModel.setAutoBackup(on)
+                    })
+                },
+            )
+            SettingRow(
+                title = if (s.autoBackupFolder == null) "Escolher pasta do backup" else "Pasta do backup",
+                subtitle = s.autoBackupFolder?.let { folderLabel(it) } ?: "Nenhuma pasta escolhida",
+                icon = Icons.Rounded.Folder,
+                onClick = { pickBackupFolder.launch(null) },
+            )
+            if (s.autoBackupFolder != null) {
+                SettingRow(
+                    title = if (state.backupRunning) "Salvando backup…" else "Fazer backup agora",
+                    subtitle = "Guarda as últimas ${AutoBackupManager.KEEP} cópias diárias na pasta",
+                    icon = Icons.Rounded.Backup,
+                    onClick = { if (!state.backupRunning) viewModel.backupNow() },
+                )
+            }
+        }
+
         // Dados
         item {
             Spacer(Modifier.height(12.dp))
@@ -197,7 +248,7 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
             )
             SettingRow(
                 title = "Restaurar backup",
-                subtitle = "Substitui os dados atuais",
+                subtitle = "Mostra o conteúdo do arquivo e pede confirmação",
                 icon = Icons.Rounded.FileDownload,
                 onClick = { importJson.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
             )
@@ -237,7 +288,49 @@ internal fun SettingsEntry(onOpenReports: () -> Unit, viewModel: SettingsViewMod
         )
         null -> Unit
     }
+
+    state.pendingRestore?.let { pending ->
+        val p = pending.preview
+        ConfirmDialog(
+            title = "Substituir todos os dados?",
+            text = buildString {
+                append("O backup de ${Format.fullDate(p.exportedAtEpochDay)} tem ${p.transactions} lançamentos, ")
+                append("${p.accounts} contas e ${p.assets} ativos. ")
+                append("Ele vai substituir tudo o que está no app agora (${state.transactionCount} lançamentos). ")
+                append(
+                    if (state.settings.autoBackupFolder != null) {
+                        "Antes, uma cópia dos dados atuais será salva na sua pasta de backup."
+                    } else {
+                        "Os dados atuais não poderão ser recuperados. Se quiser, exporte um backup antes."
+                    },
+                )
+            },
+            confirmLabel = "Substituir",
+            onConfirm = viewModel::confirmRestore,
+            onDismiss = viewModel::cancelRestore,
+        )
+    }
 }
+
+/** "hoje às 14:32", "ontem às 09:10", "há 5 dias" ou "nunca". */
+private fun lastBackupLabel(millis: Long?): String {
+    if (millis == null) return "nunca"
+    val zone = ZoneId.systemDefault()
+    val at = Instant.ofEpochMilli(millis).atZone(zone)
+    val days = ChronoUnit.DAYS.between(at.toLocalDate(), LocalDate.now(zone))
+    val time = at.format(DateTimeFormatter.ofPattern("HH:mm"))
+    return when (days) {
+        0L -> "hoje às $time"
+        1L -> "ontem às $time"
+        else -> "há $days dias"
+    }
+}
+
+/** Nome legível da pasta escolhida no seletor do Android (ex.: "Documents/Lastro"). */
+private fun folderLabel(uri: String): String = runCatching {
+    val id = DocumentsContract.getTreeDocumentId(Uri.parse(uri))
+    id.substringAfter(':').ifBlank { id.substringBefore(':') }.ifBlank { "Pasta escolhida" }
+}.getOrDefault("Pasta escolhida")
 
 private suspend fun writeText(context: Context, uri: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
     runCatching {
