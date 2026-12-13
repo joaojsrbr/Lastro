@@ -23,7 +23,7 @@ fun toItem(o: Overview, t: Transaction): TxItem {
     val account = o.accountById[t.accountId]?.name ?: "Conta removida"
     return when (t.type) {
         TransactionType.TRANSFER -> {
-            val to = t.toAccountId?.let { o.accountById[it]?.name } ?: "?"
+            val to = t.toAccountId?.let { o.accountById[it]?.name ?: "Conta removida" } ?: "Carteira"
             TxItem(t.id, t.note.ifBlank { "Transferência" }, "$account → $to", t.amount, LastroColors.Muted, LastroIcons.Transfer, t.type)
         }
         else -> {

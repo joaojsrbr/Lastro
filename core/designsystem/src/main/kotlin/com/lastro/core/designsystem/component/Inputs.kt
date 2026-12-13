@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -123,9 +124,9 @@ fun MoneyField(cents: Long, onChange: (Long) -> Unit, label: String, modifier: M
 
 /** Teclado numérico próprio do editor de lançamentos, com mola e vibração leve. */
 @Composable
-fun AmountKeypad(onDigits: (String) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier) {
+fun AmountKeypad(onDigits: (String) -> Unit, onBackspace: () -> Unit, modifier: Modifier = Modifier, keyHeight: Dp = 54.dp) {
     val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("00", "0", "⌫"))
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { key ->
@@ -133,7 +134,7 @@ fun AmountKeypad(onDigits: (String) -> Unit, onBackspace: () -> Unit, modifier: 
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(keyHeight)
                             .bounceClick(haptic = true, pressed = 0.9f) { if (isBack) onBackspace() else onDigits(key) }
                             .clip(RoundedCornerShape(18.dp))
                             .background(if (isBack) LastroColors.SurfaceHigh else LastroColors.Surface),

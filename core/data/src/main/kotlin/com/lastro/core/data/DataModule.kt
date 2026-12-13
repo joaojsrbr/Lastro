@@ -24,6 +24,9 @@ internal abstract class DataModule {
     abstract fun investments(impl: OfflineInvestmentRepository): InvestmentRepository
 
     @Binds @Singleton
+    abstract fun quotes(impl: YahooQuoteRepository): QuoteRepository
+
+    @Binds @Singleton
     abstract fun settings(impl: DataStoreSettingsRepository): SettingsRepository
 
     @Binds @Singleton

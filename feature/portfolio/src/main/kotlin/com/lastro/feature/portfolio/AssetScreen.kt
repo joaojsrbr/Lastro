@@ -1,5 +1,7 @@
 package com.lastro.feature.portfolio
 
+import com.lastro.core.data.isQuotable
+
 import androidx.compose.foundation.layout.width
 import com.lastro.core.designsystem.component.RoundIconButton
 import androidx.compose.foundation.background
@@ -111,7 +113,31 @@ internal fun AssetEntry(onBack: () -> Unit, viewModel: AssetViewModel = hiltView
                         )
                     }
                     Spacer(Modifier.height(14.dp))
-                    SecondaryButton("Atualizar cotação", { sheet = AssetSheetState.Price }, Modifier.fillMaxWidth())
+                    if (h.asset.kind.isQuotable) {
+                        val change = state.changePct
+                        Text(
+                            when {
+                                state.fetching -> "Buscando cotação ao vivo…"
+                                state.fetchError != null -> state.fetchError!!
+                                change != null -> "Ao vivo · ${Format.percent(change.toFloat())} hoje"
+                                else -> ""
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                state.fetchError != null -> LastroColors.Expense
+                                change != null && change < 0 -> LastroColors.Expense
+                                change != null -> LastroColors.Income
+                                else -> LastroColors.Muted
+                            },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SecondaryButton("Cotação ao vivo", { viewModel.fetchLive() }, Modifier.weight(1f))
+                            SecondaryButton("Digitar preço", { sheet = AssetSheetState.Price }, Modifier.weight(1f))
+                        }
+                    } else {
+                        SecondaryButton("Atualizar cotação", { sheet = AssetSheetState.Price }, Modifier.fillMaxWidth())
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PrimaryButton("Comprar", { sheet = AssetSheetState.EditTrade(null, TradeSide.BUY) }, Modifier.weight(1f))

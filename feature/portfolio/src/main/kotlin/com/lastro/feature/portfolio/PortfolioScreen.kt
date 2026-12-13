@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +91,23 @@ internal fun PortfolioEntry(onOpenAsset: (Long) -> Unit, viewModel: PortfolioVie
         contentPadding = PaddingValues(bottom = 150.dp),
     ) {
         item {
-            ScreenHeader(title = "Carteira", subtitle = "Ações, FIIs, Tesouro, renda fixa e cripto") {
+            ScreenHeader(
+                title = "Carteira",
+                subtitle = when {
+                    state.refreshing -> "Atualizando cotações…"
+                    state.refreshMessage != null -> state.refreshMessage
+                    else -> "Ações, FIIs, Tesouro, renda fixa e cripto"
+                },
+            ) {
+                if (p != null && p.holdings.isNotEmpty()) {
+                    RoundIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "Atualizar cotações",
+                        onClick = { viewModel.refreshQuotes() },
+                        tint = if (state.refreshing) LastroColors.Faint else LastroColors.Ink,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 RoundIconButton(
                     icon = Icons.Rounded.Add,
                     contentDescription = "Novo ativo",
