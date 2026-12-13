@@ -142,6 +142,8 @@ data class UserSettings(
     val autoBackupFailed: Boolean = false,
     /** Lembrete de backup adiado até este momento (epoch millis). */
     val backupReminderSnoozedUntil: Long? = null,
+    /** Token da brapi.dev, usado como reserva para cotações da B3. Fica só no aparelho. */
+    val brapiToken: String? = null,
 )
 
 /** Snapshot completo usado em backup/restauração (JSON). */

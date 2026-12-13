@@ -28,6 +28,9 @@ interface SettingsRepository {
     suspend fun markBackupDone(millis: Long)
     suspend fun setAutoBackupFailed(failed: Boolean)
     suspend fun snoozeBackupReminder(untilMillis: Long)
+
+    /** Token pessoal da brapi.dev (reserva de cotações da B3); vazio ou null remove. */
+    suspend fun setBrapiToken(token: String?)
 }
 
 internal class DataStoreSettingsRepository @Inject constructor(
@@ -45,6 +48,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
         val lastBackup = longPreferencesKey("last_backup_millis")
         val backupFailed = booleanPreferencesKey("auto_backup_failed")
         val reminderSnooze = longPreferencesKey("backup_reminder_snoozed_until")
+        val brapiToken = stringPreferencesKey("brapi_token")
     }
 
     override val settings: Flow<UserSettings> = dataStore.data.map { p ->
@@ -59,6 +63,7 @@ internal class DataStoreSettingsRepository @Inject constructor(
             lastBackupMillis = p[Keys.lastBackup],
             autoBackupFailed = p[Keys.backupFailed] ?: false,
             backupReminderSnoozedUntil = p[Keys.reminderSnooze],
+            brapiToken = p[Keys.brapiToken],
         )
     }
 
@@ -106,5 +111,12 @@ internal class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun snoozeBackupReminder(untilMillis: Long) {
         dataStore.edit { it[Keys.reminderSnooze] = untilMillis }
+    }
+
+    override suspend fun setBrapiToken(token: String?) {
+        dataStore.edit {
+            val t = token?.trim()
+            if (t.isNullOrEmpty()) it.remove(Keys.brapiToken) else it[Keys.brapiToken] = t
+        }
     }
 }

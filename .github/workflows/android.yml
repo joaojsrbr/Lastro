@@ -23,8 +23,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Testes (domínio, migrações do banco e dados)
-        run: ./gradlew :core:domain:testDebugUnitTest :core:database:testDebugUnitTest --stacktrace
+      - name: Testes (domínio, migrações do banco, dados e cotações)
+        run: ./gradlew :core:domain:testDebugUnitTest :core:database:testDebugUnitTest :core:data:testDebugUnitTest --stacktrace
 
       - name: Resumo dos testes
         if: always()
