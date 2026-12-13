@@ -15,11 +15,27 @@ android {
         versionName = (findProperty("versionName") as String?) ?: "1.0.0"
     }
 
+    // Chave fixa de assinatura. No CI ela vem dos segredos LASTRO_KEYSTORE_BASE64 e
+    // LASTRO_KEYSTORE_PASSWORD (o workflow grava o arquivo e exporta as variáveis abaixo).
+    // Sem ela, o build usa a chave de debug, que muda a cada máquina: o APK resultante
+    // não instala por cima de uma versão assinada com a chave fixa.
+    val keystorePath = System.getenv("LASTRO_KEYSTORE_PATH")?.takeIf { it.isNotBlank() && file(it).exists() }
+    val keystorePassword = System.getenv("LASTRO_KEYSTORE_PASSWORD").orEmpty()
+    val releaseSigning = if (keystorePath != null && keystorePassword.isNotEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file(keystorePath)
+            storePassword = keystorePassword
+            keyAlias = System.getenv("LASTRO_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "lastro"
+            keyPassword = keystorePassword
+        }
+    } else {
+        logger.warn("Lastro: keystore fixa ausente, release assinado com a chave de debug.")
+        signingConfigs.getByName("debug")
+    }
+
     buildTypes {
         release {
-            // Assinado com a chave de debug para instalar direto do CI.
-            // Troque por uma keystore própria antes de publicar na Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseSigning
             isMinifyEnabled = false
         }
     }

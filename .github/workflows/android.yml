@@ -35,6 +35,20 @@ jobs:
             echo "::notice title=Testes::$suite"
           done
 
+      - name: Chave de assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LASTRO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LASTRO_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/lastro-release.jks"
+            echo "LASTRO_KEYSTORE_PATH=$RUNNER_TEMP/lastro-release.jks" >> "$GITHUB_ENV"
+            echo "LASTRO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "Assinando com a chave fixa."
+          else
+            echo "::warning::Segredos LASTRO_KEYSTORE_BASE64/LASTRO_KEYSTORE_PASSWORD ausentes: o APK sai com chave de debug e não instala por cima de versões assinadas com a chave fixa."
+          fi
+
       - name: Gerar APKs
         run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
 

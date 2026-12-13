@@ -52,4 +52,4 @@ Requer JDK 17 e Android SDK 35.
 
 Pelo GitHub, todo push na `main` roda o workflow `.github/workflows/android.yml`, que gera o APK e o publica como artefato. Uma tag `v1.0.0` cria uma Release com o APK anexado.
 
-> O release é assinado com a chave de debug para facilitar a instalação. Antes de publicar na Play Store, configure uma keystore própria.
+> O release é assinado com uma chave fixa guardada nos segredos `LASTRO_KEYSTORE_BASE64` (keystore PKCS12 em base64, alias `lastro`) e `LASTRO_KEYSTORE_PASSWORD`. Assim toda versão instala por cima da anterior. Sem os segredos, o build cai na chave de debug, que muda a cada execução.
