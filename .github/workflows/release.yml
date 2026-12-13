@@ -59,10 +59,17 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.LASTRO_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/lastro-release.jks"
-            echo "LASTRO_KEYSTORE_PATH=$RUNNER_TEMP/lastro-release.jks" >> "$GITHUB_ENV"
-            echo "LASTRO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "Assinando com a chave fixa."
+            # Segredos colados com espaço ou quebra de linha no fim são comuns: limpa antes de usar.
+            PASS=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/lastro-release.jks"
+            if keytool -list -keystore "$RUNNER_TEMP/lastro-release.jks" -storepass "$PASS" >/dev/null 2>&1; then
+              echo "LASTRO_KEYSTORE_PATH=$RUNNER_TEMP/lastro-release.jks" >> "$GITHUB_ENV"
+              echo "LASTRO_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+              echo "Assinando com a chave fixa."
+            else
+              echo "::error::LASTRO_KEYSTORE_PASSWORD não abre a keystore de LASTRO_KEYSTORE_BASE64. Confira os dois segredos (copie de novo sem espaços nem quebras de linha)."
+              exit 1
+            fi
           else
             echo "::warning::Segredos LASTRO_KEYSTORE_BASE64/LASTRO_KEYSTORE_PASSWORD ausentes: o APK sai com chave de debug e não instala por cima de versões assinadas com a chave fixa."
           fi
